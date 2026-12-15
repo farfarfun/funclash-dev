@@ -1,14 +1,13 @@
 # funclash-dev
 
-funclash 联合开发仓库，通过 Git 子模块固定多平台客户端与内核仓库的版本，
-一次 clone 即可拉齐整套源码用于跨仓库联调。
+FunClash 联合开发仓库。Git 子模块固定客户端版本，Cargo 在首次构建时获取锁定版本的 FunRoute。
 
 ## 项目
 
 | 目录 | 项目 | 类别 | 说明 |
 | --- | --- | --- | --- |
 | `apps/funclash` | [funclash](https://github.com/farfarfun/funclash) | app | 基于 FunRoute 的多平台代理客户端（Android、Windows、macOS、Linux） |
-| `apps/funclash/core/funroute` | [FunRoute](https://github.com/farfarfun/funroute) | core | Rust 内核。客户端在 `core/src/` 实现桌面 IPC 和 Android JNI 桥接。 |
+| `apps/funclash/core/Cargo.toml` | [FunRoute](https://github.com/farfarfun/funroute) | core | 由 Cargo 拉取指定版本的 Rust 内核。客户端在 `core/src/` 实现桌面 IPC 和 Android JNI 桥接。 |
 | `.agents` | [funclash-agents](https://github.com/farfarfun/funclash-agents) | agents | 面向 AI Agent 的 `.agents` 配置、参考文档与多 Skill 仓库 |
 
 具体的环境准备、构建和开发方式见各子项目 README。
@@ -32,7 +31,6 @@ git submodule update --init --recursive
 
 ```bash
 git submodule update --remote .agents apps/funclash
-git -C apps/funclash submodule update --init --recursive
 git add .agents apps/funclash
 ```
 

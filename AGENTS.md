@@ -7,8 +7,8 @@ This file is the entry point for AI coding agents working in the `funclash-dev` 
 
 Development happens from this root (`funclash-dev`), which orchestrates the repositories as Git submodules:
 
-- `apps/funclash/`: FunClash multi-platform Flutter client, Go core bridge, Rust `rust_api`, and local plugins. Repo-relative paths and commands referenced in `.agents/` (such as `lib/`, `core/`, `plugins/`, `test/`, `tool/`, `Makefile`, `flutter ...`) run inside `apps/funclash/`.
-- `apps/funclash-core/`: mihomo (Clash.Meta) core (`funclash` branch), also nested as a submodule at `apps/funclash/core/Clash.Meta/`.
+- `apps/funclash/`: FunClash multi-platform Flutter client, Rust core bridge, Rust `rust_api`, and local plugins. Repo-relative paths and commands referenced in `.agents/` (such as `lib/`, `core/`, `plugins/`, `test/`, `tool/`, `Makefile`, `flutter ...`) run inside `apps/funclash/`.
+- `apps/funclash/core/funroute/`: FunRoute library pinned by the client. The desktop IPC and Android JNI entry points live in `apps/funclash/core/src/`. See the client README for build requirements.
 
 ## Start Here
 
@@ -72,8 +72,7 @@ Read these only when the task touches their area:
 - Follow `tool/lint_options.yaml` (included by every `analysis_options.yaml`), especially single quotes, trailing commas, `child:` last, no `print()`, const/final
   preferences, and declared return types.
 - Before reporting a change done, run `flutter pub get`, `flutter analyze --no-fatal-infos`, and the `flutter test`
-  suites that cover it, as CI does. If a toolchain the build hook needs is missing (Go, and on Linux and Windows
-  cargo), say which check was skipped rather than dropping it silently.
+  suites that cover it, as CI does. If a toolchain the build hook needs is missing (Cargo or a Rust target), say which check was skipped rather than dropping it silently.
 
 ## Repo Skills
 

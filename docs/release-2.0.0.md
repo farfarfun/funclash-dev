@@ -1,19 +1,19 @@
-# FunClash 2.0.0
+## 下载
 
-Flutter 管理端可在本机使用代理，也可独立管理多台 Mac 和 Linux 服务器。每台设备分别保存订阅、节点选择和运行状态。WebDAV 可按需分发订阅清单。
+| 设备 | 推荐安装 | 其他版本 |
+| :--- | :--- | :--- |
+| **macOS** · Apple Silicon | **[Full · ZIP](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-macos-arm64.zip)** | [Lite](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-macos-lite-arm64.zip)　·　[Controller](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-macos-controller-arm64.zip) |
+| **Android** · ARM64 | **[Full · APK](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-android-arm64.apk)** | [Controller](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-android-controller-arm64.apk) |
+| **Linux / NAS** · x64 | **[Full · TAR.GZ](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-linux-x64.tar.gz)** | [Lite](https://github.com/farfarfun/funclash/releases/download/v2.0.0/funclash-cli-2.0.0-linux-x64.tar.gz) |
+| **Linux / NAS** · ARM64 | **[Full · TAR.GZ](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-linux-arm64.tar.gz)** | [Lite](https://github.com/farfarfun/funclash/releases/download/v2.0.0/funclash-cli-2.0.0-linux-arm64.tar.gz) |
+
+[Web 面板 · ZIP](https://github.com/farfarfun/funclash/releases/download/v2.0.0/FunClash-2.0.0-panel.zip)　·　[SHA-256 校验](https://github.com/farfarfun/funclash/releases/download/v2.0.0/SHA256SUMS)　·　[构建版本](https://github.com/farfarfun/funclash/releases/download/v2.0.0/commits.txt)
+
+**Full** 含本机服务，Mac 和 Linux 随包提供网页，Android 8+ 支持 VPN。**Lite** 可后装网页。**Controller** 只控制其他设备，无需本机代理或 VPN 权限。
+
+### 安装与使用
 
 **首次启动请重新导入订阅地址。** 新版使用新的数据目录，不导入旧版数据库或 WebDAV 备份。
-
-| 下载文件名包含 | 适用场景 |
-| --- | --- |
-| `macos-arm64` | Apple Silicon 一体版，随包提供网页面板 |
-| `macos-lite-arm64` | Apple Silicon 精简版，可后装网页面板 |
-| `macos-controller-arm64` | Apple Silicon 纯远程管理端 |
-| `android-arm64` | Android 8 及以上 ARM64，支持本机 VPN 与远程管理 |
-| `android-controller-arm64` | Android ARM64 纯管理端，无 VPN 权限 |
-| `FunClash-2.0.0-linux` | Linux x64 或 ARM64 服务与网页面板 |
-| `funclash-cli` | Linux 独立 CLI 和 API |
-| `panel.zip` | 独立 Flutter 网页面板 |
 
 Linux 在解压目录运行 `./funclash-cli lan 192.168.1.20`，将地址替换为本机内网 IPv4。管理链接保存在 `funclash-data/panel.link`。Mac 在应用内开启局域网管理，将需要代理的应用指向 `127.0.0.1:7890`。连接前核对自签证书指纹，管理链接等同管理员凭据。
 

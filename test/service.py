@@ -59,6 +59,9 @@ proxies:
             return
         if self.authorize():
             assert self.path == self.manifest
+            if self.server.hold:
+                self.server.waiting.set()
+                assert self.server.resume.wait(8)
             if self.server.file is None:
                 return self.respond(404)
             self.respond(200, self.server.file)
@@ -127,6 +130,7 @@ bridge = f"ws://{host}/bridge"
 with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscription) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     server.digest = False
+    server.hold = False
     server.file = None
     sample = Subscription.content
     dav = {"uri": f"http://127.0.0.1:{server.server_port}/private", "user": "reader",
@@ -190,7 +194,17 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         assert state["active"] and not state["startedAt"] and state["profiles"][0]["picks"] == {}
         assert state["webDav"]["lastSync"]
         assert url not in json.dumps(state) and dav["password"] not in json.dumps(state)
-        assert call("panel.restoreSubscriptions") == 0
+        server.waiting = threading.Event()
+        server.resume = threading.Event()
+        server.hold = True
+        ws.send(json.dumps({"c": "core", "p": {"id": "pull", "method": "panel.restoreSubscriptions"}}))
+        assert server.waiting.wait(5)
+        ws.send(json.dumps({"c": "core", "p": {"id": "next", "method": "panel.getStartTime"}}))
+        assert ws.ping().wait(3), "WebDAV fetch blocked the WebSocket heartbeat"
+        server.hold = False
+        server.resume.set()
+        assert receive(ws, "id") == {"id": "pull", "result": 0}
+        assert receive(ws, "id") == {"id": "next", "result": None}
         active = state["active"]
         call("panel.selectProxy", {"profileId": active, "group": "Proxy", "proxy": "second"})
         call("panel.setMode", "global")

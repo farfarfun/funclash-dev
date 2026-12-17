@@ -7,8 +7,11 @@ This file is the entry point for AI coding agents working in the `funclash-dev` 
 
 Development happens from this root (`funclash-dev`), which orchestrates the repositories as Git submodules:
 
-- `apps/funclash/`: FunClash multi-platform Flutter client, Rust core bridge, Rust `rust_api`, and local plugins. Repo-relative paths and commands referenced in `.agents/` (such as `lib/`, `core/`, `plugins/`, `test/`, `tool/`, `flutter ...`) run inside `apps/funclash/`.
-- `apps/funclash/core/Cargo.toml` pins the public FunRoute Rust library. The desktop IPC and Android JNI entry points live in `apps/funclash/core/src/`. Use the client README for build requirements and the upstream `HOST_API.md` for the supported embedding contract.
+- `apps/funclash-client/`: Flutter client and Web panel. Flutter paths such as `lib/`, `test/`, and `web/` are relative to this repository. Localizations use Flutter gen-l10n.
+- `apps/funclash/`: product assembly, platform settings and Android permission adapter.
+- `apps/funclash-api/`: Rust API, service state and Android VPN/JNI hosting. `apps/funclash-cli/` owns desktop and Linux process entry points and LAN sharing.
+- `apps/funroute/`: the engine pinned by the parent workspace. See `HOST_API.md` for the embedding contract.
+- The previous application and its generated files are outside the new build. References in `.agents/` to the earlier client layout apply only to that version.
 
 ## Start Here
 

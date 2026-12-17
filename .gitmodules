@@ -1,7 +1,7 @@
 [submodule "apps/funclash"]
 	path = apps/funclash
 	url = https://github.com/farfarfun/funclash.git
-	branch = master
+	branch = rewrite/mit-client
 [submodule ".agents"]
 	path = .agents
 	url = https://github.com/farfarfun/funclash-agents.git
@@ -13,8 +13,12 @@
 [submodule "apps/funclash-api"]
 	path = apps/funclash-api
 	url = https://github.com/farfarfun/funclash-api.git
-	branch = master
+	branch = rewrite/mit-client
 [submodule "apps/funclash-cli"]
 	path = apps/funclash-cli
 	url = https://github.com/farfarfun/funclash-cli.git
+	branch = rewrite/mit-client
+[submodule "apps/funclash-client"]
+	path = apps/funclash-client
+	url = https://github.com/farfarfun/funclash-client.git
 	branch = master

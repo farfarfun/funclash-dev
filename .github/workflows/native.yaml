@@ -1,0 +1,46 @@
+name: Native preview
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: App composition
+        required: true
+        type: choice
+        options: [macos, macos-lite, macos-controller, android, android-controller]
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ${{ startsWith(inputs.profile, 'macos') && 'macos-15' || 'ubuntu-24.04' }}
+    env:
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select product components
+        run: |
+          git submodule update --init apps/funclash apps/funclash-client
+          cmp LICENSE apps/funclash/LICENSE
+          cmp LICENSE apps/funclash-client/LICENSE
+          if [[ $PROFILE != *-controller ]]; then
+            git submodule update --init apps/funroute apps/funclash-api apps/funclash-cli
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          cache: true
+      - name: Build managed desktop service
+        if: inputs.profile == 'macos' || inputs.profile == 'macos-lite'
+        run: cargo build --release --locked -p funclash-cli
+      - name: Build embedded Android service
+        if: inputs.profile == 'android'
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -p 26 build --locked --release -p funclash-android
+      - name: Assemble selected profile
+        run: bash apps/funclash/native.sh "$PROFILE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.profile }}-preview
+          path: dist
+          if-no-files-found: error

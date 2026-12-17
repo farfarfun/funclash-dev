@@ -1,9 +1,6 @@
-name: Prepare client release
+name: Prepare release notes
 on:
   workflow_dispatch:
-  push:
-    branches: ['feature/**']
-    paths: [".github/workflows/prepare.yaml"]
 permissions:
   contents: read
 jobs:
@@ -13,21 +10,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          submodules: true
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.6'
-          cache: true
-      - name: Prepare the client changelog from its pinned history
-        working-directory: apps/funclash
+      - name: List changes in the pinned product modules
         run: |
-          git fetch --tags origin
-          flutter pub get
-          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
-          dart run tool/changelog.dart release --version "$(yq -r .version pubspec.yaml | cut -d+ -f1)"
+          git submodule update --init apps/funclash apps/funclash-client apps/funclash-api apps/funclash-cli
+          version=$(yq -p toml -r '.workspace.package.version' Cargo.toml)
+          echo "# FunClash $version" > CHANGELOG.md
+          for app in funclash funclash-client funclash-api funclash-cli; do
+            repo=apps/$app
+            git -C "$repo" fetch --tags origin
+            from=$(git -C "$repo" describe --tags --match 'v*' --abbrev=0 HEAD^ 2>/dev/null || true)
+            printf '\n## %s\n\n' "$app" >> CHANGELOG.md
+            git -C "$repo" log --no-merges --format='- %s (%h)' "${from:+$from..}HEAD" >> CHANGELOG.md
+          done
       - uses: actions/upload-artifact@v7
         with:
-          name: client-changelog
-          path: |
-            apps/funclash/CHANGELOG.md
-            apps/funclash/changelog.json
+          name: release-notes
+          path: CHANGELOG.md

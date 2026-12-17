@@ -30,9 +30,9 @@ def frame(message):
         call = data["p"]
         names = [f"{city} {i:02}" for city in ["Tokyo", "Osaka", "Singapore", "Hong Kong", "Taipei", "Seoul",
                                               "Los Angeles", "New York", "London", "Frankfurt"] for i in range(1,4)]
-        proxies = {name: {"type":"Trojan"} for name in names}
-        proxies["Proxy"] = {"now": names[0], "all": names}
-        result = {"getProxies": {"proxies":proxies}, "panel.activity": [],
+        proxies = {name: {"name":name, "type":"Trojan"} for name in names}
+        proxies["Proxy"] = {"name":"Proxy", "type":"Selector", "now": names[0], "all": names}
+        result = {"getProxies": {"proxies":proxies, "all":list(proxies)}, "panel.activity": [],
                   "panel.delays": {name: 56 + i*13 for i,name in enumerate(names)}}.get(call["method"], True)
         yield (json.dumps({"c":"core","p":{"id":call["id"],"result":result}}))
 

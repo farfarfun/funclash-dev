@@ -23,7 +23,7 @@ jobs:
         with:
           flutter-version: '3.47.6'
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: flutter-dependencies
@@ -40,3 +40,13 @@ jobs:
         with:
           name: flutter-panel
           path: apps/funclash-client/panel.zip
+      - name: Capture desktop and mobile views with fixture data
+        run: |
+          python3 -m pip install playwright
+          cd build/web
+          python3 "$GITHUB_WORKSPACE/test/preview.py"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ui-preview
+          path: apps/funclash-client/build/screens
+          if-no-files-found: error

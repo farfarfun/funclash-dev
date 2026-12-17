@@ -1,9 +1,4 @@
-### 选哪个版本
-
-- **full** 适合首次安装。Mac 和 Linux 含服务和网页面板，Android 含本机 VPN 与远程管理。
-- **lite** 保留本机服务和 API，省去网页资源。Mac 带桌面界面，Linux 可直接运行 CLI。
-- **controller** 只管理其他设备，不启动本机代理。Android 无需 VPN 权限。
-- **panel** 是独立网页资源包，可解压到同版本服务的 `web/` 下。
+**Full** 含本机服务，Mac 和 Linux 随包提供网页，Android 8+ 支持 VPN。**Lite** 可后装网页。**Controller** 只控制其他设备，无需本机代理或 VPN 权限。
 
 ### 安装与升级
 

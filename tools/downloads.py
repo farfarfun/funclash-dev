@@ -1,4 +1,4 @@
-"""Refresh the product README only after GitHub serves the entire verified release."""
+"""Verify the download links and digests on the published Release."""
 
 import json
 from pathlib import Path
@@ -29,9 +29,4 @@ sums = output("gh", "api", f"repos/{repo}/releases/assets/{assets['SHA256SUMS'][
               "-H", "Accept: application/octet-stream")
 if sorted(sums.splitlines()) != sorted(f"{assets[name]['digest'].removeprefix('sha256:')}  {name}" for name in files):
     raise SystemExit("GitHub asset digests differ from SHA256SUMS")
-readme = app / "README.md"
-text = readme.read_text()
-start = text.index("## 下载 v")
-end = text.index("## 怎么选", start)
-readme.write_text(text[:start] + table + "\n\n" + text[end:])
-print(f"Verified {len(links)} links for v{version} and updated {readme}")
+print(f"Verified {len(links)} links for v{version} on the Release page")

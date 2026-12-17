@@ -36,17 +36,7 @@ flowchart TB
 
 ## 产品组合
 
-| 部署 | Flutter 原生界面 | 本机服务 | Web 面板 |
-| --- | --- | --- | --- |
-| Mac 一体版 `full` | 有 | CLI | 内置，局域网共享默认关闭 |
-| Mac 精简版 `lite` | 有 | CLI | 可后装 |
-| Linux 一体包 `full` | 无 | CLI | 随包提供 |
-| Linux CLI 包 `lite` | 无 | CLI | 可后装 |
-| Android 一体版 `full` | 有 | VPN 服务托管 Rust API | 无 |
-| Mac、Android `controller` | 有 | 无 | 无 |
-| Web 独立包 `panel` | 浏览器打开 | 连接已有服务 | 静态文件 |
-
-[产品清单](apps/funclash/products.py) 统一管理包名、支持的组合和下载表。文件使用 `FunClash-版本-平台-类型-架构.扩展名`。预留 `portable` 免安装、`service` 系统服务安装器、`container` 容器镜像和 `store` 应用商店版。这些类型不会生成下载链接。
+[产品清单](apps/funclash/products.py) 统一管理包名、支持的组合和各版本的 Release 下载表。文件使用 `FunClash-版本-平台-类型-架构.扩展名`。预留 `portable` 免安装、`service` 系统服务安装器、`container` 容器镜像和 `store` 应用商店版。这些类型不会生成下载链接。
 
 ### Mac
 

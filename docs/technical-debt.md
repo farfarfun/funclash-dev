@@ -12,6 +12,13 @@
 | 一控多 | Mac、Android 保存远端链接。临时断线自动退避，拒绝授权或原生端证书指纹变更后停止。移除时取消重试。 | Flutter `session_test.dart` 覆盖两台设备部分失败、TLS 指纹变化、重试和移除。 `test/browser.py` 检查网页连接和流量订阅，客户端的 `test/browser.py` 验证桌面和手机布局、节点切换、订阅切换和主题。 |
 | 发布 | 提交 Flutter 与 Rust 依赖锁，发布工作流引用固定 Actions 提交。产品清单生成校验列表及直链，发布后复核 GitHub 文件摘要。 | `products.py`、`tools/assemble.py`、`release.yaml`、`publish.yaml`、`tools/downloads.py`。 |
 
+## 配置和界面的支持范围
+
+- 链接导入支持 HTTP 和 HTTPS 订阅。Hysteria 和 Hysteria2 支持 `mport`，同时提供 `ports` 时优先使用后者。服务测试覆盖字段冲突、手动更新、保存失败回滚、重启和 WebDAV 恢复。Linux 组装检查使用模拟的 VLESS Reality、WebSocket 和 Hysteria2 节点，不连接真实代理。
+- 代理服务提取节点，生成单个 `Proxy` 选择组和 `MATCH,Proxy` 规则。订阅中的策略组、自动测速、故障转移和分流规则不会被应用。导入节点成功不能证明实际路由与订阅相同。
+- 配置可编辑名称、替换订阅地址、设置公开机场网址和自动刷新。扫码、本地文件、自定义节点、配置扩展、脚本、覆写及最终配置预览尚未接入。
+- 桌面快捷键、Android 分应用访问控制、DNS 和网络参数编辑、系统代理与 TUN 仪表盘开关尚未接入。常规设置目前提供显示、仪表盘重置、出站模式、代理展示和设备管理。
+
 ## 仍需外部条件和真实环境
 
 - **Mac** 缺少 Apple Developer ID 证书与公证凭据，应用采用临时签名。需在全新 Mac 上检查 Gatekeeper、钥匙串授权、睡眠恢复和网络设置的实际写入及恢复。代理工具不会自动修改系统配置，退出应用前要手动关闭系统代理。

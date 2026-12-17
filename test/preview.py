@@ -16,6 +16,7 @@ def frame(message):
         now = int(time.time() * 1000)
         profiles = [{"label": label, "id": str(i), "updated": now - i * 600000}
                     for i, label in enumerate(["Home nodes", "Backup nodes", "Streaming", "Lab rules", "Office"])]
+        profiles[0]["settings"] = {"airportUrl": "https://example.org", "intervalMinutes": 120, "autoUpdate": True}
         profiles[0]["quota"] = {"download": 190*2**30, "total": 2**40, "expire": int(now/1000) + 864000}
         service = {"profiles": profiles, "active": "0", "mode": "rule", "startedAt": now-7505000,
                    "webDav": {"configured": False}}
@@ -81,6 +82,14 @@ with sync_playwright() as playwright:
                 page.mouse.click(1200,750)
                 page.wait_for_timeout(500)
             page.screenshot(path=output/f"{width}-{name}.png")
+        if not dark:
+            page.mouse.click(120, 168)
+            page.wait_for_timeout(800)
+            page.mouse.click(350, 112, button="right")
+            page.wait_for_timeout(500)
+            page.mouse.click(394, 138)
+            page.wait_for_timeout(800)
+            page.screenshot(path=output/"profile-editor.png")
         assert not errors, errors
         page.close()
     browser.close()

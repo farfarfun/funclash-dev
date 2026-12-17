@@ -12,6 +12,7 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from websockets.sync.client import connect
@@ -89,16 +90,20 @@ def free_port():
 def service(data):
     env = dict(os.environ, FUNCLASH_DATA=str(data), FUNCLASH_LISTEN=host,
                FUNCLASH_PANEL_ORIGINS="https://panel.example", FUNCLASH_PROXY_PORT=str(proxy))
-    process = subprocess.Popen([sys.argv[1]], env=env)
+    process = subprocess.Popen([sys.argv[1], "api"], env=env)
     try:
         for attempt in range(100):
             assert process.poll() is None
             try:
-                with urlopen(origin, timeout=2) as response:
-                    assert response.read()
+                with urlopen(origin, timeout=2):
+                    raise AssertionError("API-only mode served a web page")
+            except HTTPError as error:
+                assert error.code == 404
                 break
             except OSError:
                 time.sleep(0.05)
+        else:
+            raise AssertionError("API did not start")
         token = (data / "panel.token").read_text().strip()
         with connect(bridge, origin=origin) as ws:
             ws.send(json.dumps({"hello": {"protocol": 2, "token": token}}))
@@ -138,6 +143,8 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
     data = Path(tmp)
     with service(data) as (ws, state):
         assert state["profiles"] == []
+        assert call("getProxies") == {"proxies": {}, "all": []}
+        call("panel.setRunning", True, failure=True)
         assert state["webDav"] == {"configured": False}
         call("panel.setWebDav", {**dav, "password": "wrong"}, failure=True)
         call("panel.setWebDav", {**dav, "uri": "http://example.com/"}, failure=True)
@@ -161,10 +168,26 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         state = receive(ws, "service")["service"]
         assert url not in json.dumps(state)
         profile = state["active"]
+        available = call("getProxies")
+        assert "Proxy" in available["all"] and "GLOBAL" in available["all"]
+        assert available["proxies"]["Proxy"]["all"] == ["first", "second"]
+        with socket.socket() as occupied:
+            occupied.bind(("127.0.0.1", proxy))
+            occupied.listen()
+            call("panel.setRunning", True, failure=True)
+            assert call("panel.getStartTime") is None
         call("panel.setRunning", True)
         with socket.create_connection(("127.0.0.1", proxy), timeout=3):
             pass
         call("panel.selectProxy", {"profileId": profile, "group": "Proxy", "proxy": "second"})
+        call("panel.selectProxy", {"profileId": profile, "group": "Proxy", "proxy": "missing"}, failure=True)
+        call("panel.applyProfile")
+        call("panel.setMode", "global")
+        call("panel.setMode", "rule")
+        assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
+        assert call("panel.getStartTime")
+        with socket.create_connection(("127.0.0.1", proxy), timeout=3):
+            pass
         assert call("panel.backupSubscriptions") == 1
         shared = {"label": "sample", "url": url}
         assert json.loads(server.file) == {"version": 1, "subscriptions": [shared]}
@@ -175,7 +198,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.updateSubscription", profile, failure=True)
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
         ws.send(json.dumps({"c": "core", "p": {"watchTraffic": True}}))
-        assert "total" in receive(ws, "traffic")["traffic"]
+        stats = receive(ws, "traffic")["traffic"]
+        for kind in ("rate", "total"):
+            assert all(isinstance(stats[kind][field], int) for field in ("up", "down"))
     with service(data) as (ws, restored):
         assert restored["active"] == profile and restored["startedAt"]
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
@@ -184,6 +209,7 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.setRunning", True)
         call("panel.deleteSubscription", profile)
         assert call("panel.getStartTime") is None
+        assert call("getProxies") == {"proxies": {}, "all": []}
     Subscription.content = sample
     second = data / "second"
     with service(second) as (ws, state):

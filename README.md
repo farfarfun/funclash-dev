@@ -29,13 +29,23 @@ flowchart TB
 | 仓库或目录 | 职责 | 关键入口 |
 | --- | --- | --- |
 | [apps/funclash](https://github.com/farfarfun/funclash) | Flutter 原生应用和 Web 面板，共用远程设备管理界面和协议客户端 | `lib/views/remote_panel.dart`、`lib/remote/` |
-| `apps/funclash/core` | Rust 包 `funclash-core`，把配置、代理选择和启停命令转换为内核调用，提供桌面 IPC 和 Android JNI 入口 | `src/lib.rs`、`src/main.rs`、`src/android.rs` |
+| `apps/funclash/core` | 原生客户端专用的 Rust 包 `funclash-core`，把配置、代理选择和启停命令转换为内核调用，提供桌面 IPC 和 Android JNI 入口 | `src/lib.rs`、`src/main.rs`、`src/android.rs` |
 | [apps/funclash-cli](https://github.com/farfarfun/funclash-cli) | 解析启动参数和环境变量。`serve` 提供 Web 面板和 API，`api` 仅提供 API | `src/main.rs` |
 | [apps/funclash-api](https://github.com/farfarfun/funclash-api) | 托管可选的 Web 静态资源，校验来源与令牌，处理 WebSocket 命令和推送 | `src/lib.rs` |
 | `apps/funclash-api/service` | Rust 包 `funclash-service`，管理订阅、节点选择、代理模式、启停、定时刷新和 WebDAV 同步 | `src/lib.rs`、`src/profiles.rs`、`src/webdav.rs` |
 | [apps/funroute](https://github.com/farfarfun/funroute) | Rust 代理内核，负责订阅解析、规则匹配、DNS、代理组和网络转发 | `HOST_API.md`、`src/` |
 
 开发约定和仓库技能由独立的 [.agents](https://github.com/farfarfun/funclash-agents) 子模块维护。
+
+### 许可与构建边界
+
+| 组件 | 当前分支 | 发布范围 |
+| --- | --- | --- |
+| `funclash-dev`、`funclash-api`、`funclash-service`、`funclash-cli` | MIT | 联合开发工具和独立 Rust 服务 |
+| `funroute` | 公开基线 v1.2.0 为 MIT | 后续私有开发计划见[核心与客户端迁移](docs/funroute-private.md) |
+| `funclash`、`funclash-core`、Flutter Web 面板 | GPLv3 | 现有客户端保留原许可，独立重写并核对来源后再切换到 MIT |
+
+独立服务直接使用 FunRoute 的 Rust 宿主接口。只需检出 `apps/funroute`、`apps/funclash-api` 和 `apps/funclash-cli` 即可构建。下载纯 CLI 包可独立部署 API。一体包还含单独授权的 Web 面板。已发布版本和第三方组件保留原许可。
 
 ### 运行方式与数据归属
 
@@ -44,7 +54,7 @@ flowchart TB
 | 桌面本机代理 | Flutter → Unix 套接字或 Windows 命名管道 → 独立的 Rust Core 进程 → FunRoute | 本机应用管理配置、数据库和 Core 进程 |
 | Android 本机代理 | Flutter → Android 服务 → JNI → Rust Core → FunRoute | 本机应用保存配置，Android 服务管理 VPN 生命周期 |
 | 原生应用内置网页面板 | 浏览器 → 应用内的 `PanelHost` → 本机配置、数据库、文件与 Core 接口 | 数据归原生应用，面板随应用运行 |
-| NAS 或服务器 | Flutter 远程面板 → `funclash-api` → `funclash-service` → `funclash-core` → FunRoute | 每台服务在自己的 `FUNCLASH_DATA` 目录保存令牌和 `profiles.json` |
+| NAS 或服务器 | Flutter 远程面板 → `funclash-api` → `funclash-service` → FunRoute | 每台服务在自己的 `FUNCLASH_DATA` 目录保存令牌和 `profiles.json` |
 
 独立部署时，CLI、API、服务逻辑和内核都在 **一个 Rust 进程** 里。管理端口默认是 `127.0.0.1:8818`，代理端口默认是 `127.0.0.1:7890`。管理连接传递命令、状态和流量统计，实际代理请求由目标主机上的 FunRoute 转发。
 

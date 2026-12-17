@@ -5,9 +5,7 @@ resolver = "3"
 
 [workspace.package]
 version = "1.2.0"
-
-[patch."https://github.com/farfarfun/funroute"]
-funroute = { path = "apps/funroute" }
+license = "MIT"
 
 [patch.crates-io]
 quinn-proto = { path = "apps/funroute/vendor/quinn-proto" }

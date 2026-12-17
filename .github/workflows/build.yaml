@@ -20,18 +20,25 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: true
+      - name: Check out the standalone service without the Flutter client
+        run: |
+          git submodule update --init apps/funroute apps/funclash-api apps/funclash-cli
+          test ! -e apps/funclash/core/Cargo.toml
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
       - run: cargo fmt --all -- --check
-      - if: matrix.arch == 'x64'
-        run: cargo test --locked --manifest-path apps/funclash/core/Cargo.toml
+      - name: Verify standalone dependencies and licenses
+        run: |
+          cargo metadata --locked --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          jq -e '[.packages[] | select(.name | startswith("funclash-")) | [.name,.license]] | sort ==
+            [["funclash-api","MIT"],["funclash-cli","MIT"],["funclash-service","MIT"]]' "$RUNNER_TEMP/metadata.json"
+          cmp LICENSE apps/funclash-api/LICENSE
+          cmp LICENSE apps/funclash-cli/LICENSE
       - run: cargo build --locked --release -p funclash-cli
       - run: |
           python3 -m pip install websockets==15.0.1
-          FUNCLASH_WEB=apps/funclash/web python3 test/service.py target/release/funclash-cli
+          python3 test/service.py target/release/funclash-cli
       - uses: actions/upload-artifact@v7
         with:
           name: funclash-cli-linux-${{ matrix.arch }}
@@ -44,15 +51,18 @@ jobs:
         working-directory: apps/funclash
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: true
+      - run: git submodule update --init apps/funclash
+        working-directory: .
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.6'
           cache: true
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/funclash/plugins/rust_api/rust
+          workspaces: |
+            apps/funclash/plugins/rust_api/rust
+            apps/funclash/core
+      - run: cargo test --locked --manifest-path core/Cargo.toml
       - run: flutter pub get
       - name: Generate Dart code
         run: |
@@ -97,6 +107,8 @@ jobs:
           unzip -q artifacts/flutter-panel/panel.zip -d bundle/web
           cp apps/funclash-cli/{README.md,LICENSE} bundle/
           cp apps/funroute/LICENSE bundle/FunRoute-LICENSE
+          cp apps/funclash/LICENSE bundle/Web-panel-GPL-3.0.txt
+          echo "https://github.com/farfarfun/funclash/tree/$(git -C apps/funclash rev-parse HEAD)" > bundle/Web-panel-source.txt
           for arch in arm64 x64; do
             install -m 755 "artifacts/funclash-cli-linux-$arch/funclash-cli" bundle/
             tar -C bundle -czf "dist/FunClash-$version-linux-$arch.tar.gz" .

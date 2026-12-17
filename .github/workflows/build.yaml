@@ -42,10 +42,11 @@ jobs:
           path: apps/funclash-client/panel.zip
       - name: Capture desktop and mobile views with fixture data
         run: |
-          python3 -m pip install playwright
+          python3 -m pip install playwright aiohttp
           cd build/web
           python3 "$GITHUB_WORKSPACE/test/preview.py"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
         with:
           name: ui-preview
           path: apps/funclash-client/build/screens

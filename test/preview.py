@@ -1,14 +1,16 @@
 """Render a synthetic session in the compiled Flutter Web panel for visual review."""
 import json
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import asyncio
+from aiohttp import web
 from pathlib import Path
 from threading import Thread
+from queue import Queue
 import time
 
 from playwright.sync_api import sync_playwright
 
 
-def frame(ws, message):
+def frame(message):
     data = json.loads(message)
     if "hello" in data:
         now = int(time.time() * 1000)
@@ -17,11 +19,11 @@ def frame(ws, message):
         profiles[0]["quota"] = {"download": 190*2**30, "total": 2**40, "expire": int(now/1000) + 864000}
         service = {"profiles": profiles, "active": "0", "mode": "rule", "startedAt": now-7505000,
                    "webDav": {"configured": False}}
-        ws.send(json.dumps({"welcome": {"protocol": 2, "config": {"service": service}}}))
+        yield (json.dumps({"welcome": {"protocol": 2, "config": {"service": service}}}))
     elif "watchTraffic" in data["p"]:
         for i in range(60):
             speed = (i % 25 + 12) * 72500
-            ws.send(json.dumps({"c": "core", "p": {"traffic": {"rate": {"down": speed, "up": 421000},
+            yield (json.dumps({"c": "core", "p": {"traffic": {"rate": {"down": speed, "up": 421000},
                 "total": {"down": 23*2**30, "up": 3*2**30}, "dns": 5380, "requests": 1840, "live": 14}}}))
     else:
         call = data["p"]
@@ -31,26 +33,44 @@ def frame(ws, message):
         proxies["Proxy"] = {"now": names[0], "all": names}
         result = {"getProxies": {"proxies":proxies}, "panel.activity": [],
                   "panel.delays": {name: 56 + i*13 for i,name in enumerate(names)}}.get(call["method"], True)
-        ws.send(json.dumps({"c":"core","p":{"id":call["id"],"result":result}}))
+        yield (json.dumps({"c":"core","p":{"id":call["id"],"result":result}}))
 
 
-def route(ws):
-    ws.on_message(lambda data: frame(ws, data))
+async def bridge(request):
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    async for message in ws:
+        for response in frame(message.data):
+            await ws.send_str(response)
+    return ws
 
 
-with ThreadingHTTPServer(("127.0.0.1",0),SimpleHTTPRequestHandler) as server, sync_playwright() as playwright:
-    Thread(target=server.serve_forever, daemon=True).start()
+async def serve(port):
+    app = web.Application()
+    app.router.add_get("/bridge", bridge)
+    app.router.add_get("/", lambda request: web.FileResponse("index.html"))
+    app.router.add_static("/", Path.cwd())
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", 0).start()
+    port.put(runner.addresses[0][1])
+    await asyncio.Event().wait()
+
+
+ready = Queue()
+Thread(target=asyncio.run, args=(serve(ready),), daemon=True).start()
+port = ready.get(timeout=10)
+with sync_playwright() as playwright:
     browser=playwright.chromium.launch(channel="chrome",args=["--enable-unsafe-swiftshader"])
     output = Path("../screens")
     output.mkdir(exist_ok=True)
     for dark, width, height in [(False,1280,800),(True,390,844)]:
         page=browser.new_page(viewport={"width":width,"height":height},color_scheme="dark" if dark else "light",locale="en-US")
         errors=[]
-        page.on("pageerror", lambda error:errors.append(str(error)))
-        page.route_web_socket("**/bridge",route)
-        page.goto(f"http://127.0.0.1:{server.server_port}/#token=fixture")
+        page.on("pageerror", lambda error:errors.append(error.stack or str(error)))
+        page.on("console",lambda msg: print(msg.type, msg.text[:1200]))
+        page.goto(f"http://127.0.0.1:{port}/#token=fixture")
         page.wait_for_timeout(5500)
-        assert not errors, errors
         page.screenshot(path=output/f"{width}-dashboard.png")
         for name,x,y in [("proxies",120,123),("profiles",120,168),("tools",120,255)] if not dark else [("profiles",200,805)]:
             page.mouse.click(x,y)
@@ -62,4 +82,3 @@ with ThreadingHTTPServer(("127.0.0.1",0),SimpleHTTPRequestHandler) as server, sy
         assert not errors, errors
         page.close()
     browser.close()
-    server.shutdown()

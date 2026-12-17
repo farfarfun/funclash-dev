@@ -67,12 +67,14 @@ with sync_playwright() as playwright:
     for dark, width, height in [(False,1280,800),(True,390,844)]:
         page=browser.new_page(viewport={"width":width,"height":height},color_scheme="dark" if dark else "light",locale="en-US")
         errors=[]
-        page.on("pageerror", lambda error:errors.append(error.stack or str(error)))
+        print("Testing", width, height)
+        page.on("pageerror", lambda error:(print(error.stack or str(error)), errors.append(str(error))))
         page.on("console",lambda msg: print(msg.type, msg.text[:1200]))
         page.goto(f"http://127.0.0.1:{port}/#token=fixture")
         page.wait_for_timeout(5500)
         page.screenshot(path=output/f"{width}-dashboard.png")
         for name,x,y in [("proxies",120,123),("profiles",120,168),("tools",120,255)] if not dark else [("profiles",200,805)]:
+            print("Opening",name)
             page.mouse.click(x,y)
             page.wait_for_timeout(600)
             if name=="proxies":

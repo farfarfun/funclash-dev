@@ -33,7 +33,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: |
-          flutter build web --release --wasm --no-web-resources-cdn
+          flutter build web --release --no-web-resources-cdn
           cp LICENSE build/web/
           cd build/web && zip -qr ../../panel.zip .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -44,7 +44,7 @@ jobs:
         run: |
           python3 -m pip install playwright aiohttp
           cd build/web
-          python3 "$GITHUB_WORKSPACE/test/preview.py"
+          timeout 75 python3 -u "$GITHUB_WORKSPACE/test/preview.py"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

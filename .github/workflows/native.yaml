@@ -1,46 +1,43 @@
-name: Native preview
+name: macOS products
 on:
   workflow_dispatch:
     inputs:
-      profile:
-        description: App composition
+      sha256:
+        description: SHA-256 of the private macOS product artifact
         required: true
-        type: choice
-        options: [macos, macos-lite, macos-controller, android, android-controller]
 permissions:
   contents: read
 jobs:
   assemble:
-    runs-on: ${{ startsWith(inputs.profile, 'macos') && 'macos-15' || 'ubuntu-24.04' }}
-    env:
-      PROFILE: ${{ inputs.profile }}
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [macos, macos-lite, macos-controller]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Select product components
         run: |
+          test "$(uname -m)" = arm64
           git submodule update --init apps/funclash apps/funclash-client
           cmp LICENSE apps/funclash/LICENSE
           cmp LICENSE apps/funclash-client/LICENSE
-          if [[ $PROFILE != *-controller ]]; then
-            git submodule update --init apps/funroute apps/funclash-api apps/funclash-cli
-          fi
+      - name: Verify the desktop service
+        if: matrix.profile != 'macos-controller'
+        env:
+          PRODUCT_URL: ${{ secrets.FUNCLASH_MACOS_URL }}
+          SHA256: ${{ inputs.sha256 }}
+        run: bash apps/funclash/receive.sh "$SHA256" products
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.6'
           cache: true
-      - name: Build managed desktop service
-        if: inputs.profile == 'macos' || inputs.profile == 'macos-lite'
-        run: cargo build --release --locked -p funclash-cli
-      - name: Build embedded Android service
-        if: inputs.profile == 'android'
-        run: |
-          rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
-          cargo ndk -t arm64-v8a -p 26 build --locked --release -p funclash-android
-      - name: Assemble selected profile
-        run: bash apps/funclash/native.sh "$PROFILE"
+      - name: Assemble and verify app signature
+        run: bash apps/funclash/native.sh "${{ matrix.profile }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.profile }}-preview
-          path: dist
+          name: ${{ matrix.profile }}
+          path: dist/*.zip
           if-no-files-found: error

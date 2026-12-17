@@ -1,0 +1,67 @@
+name: Linux and Web products
+on:
+  workflow_dispatch:
+    inputs:
+      panel:
+        description: Successful Flutter panel workflow run
+        required: true
+      x64:
+        description: SHA-256 of the private Linux x64 artifact
+        required: true
+      arm64:
+        description: SHA-256 of the private Linux ARM64 artifact
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check out assembly files and verify the panel source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PANEL: ${{ inputs.panel }}
+        run: |
+          [[ $PANEL =~ ^[0-9]+$ ]]
+          git submodule update --init apps/funclash apps/funclash-client apps/funclash-cli
+          cmp LICENSE apps/funclash/LICENSE
+          cmp LICENSE apps/funclash-client/LICENSE
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PANEL" --jq 'select(.conclusion=="success" and .path==".github/workflows/build.yaml") | .head_sha')
+          test -n "$ref"
+          client=$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/funclash-client?ref=$ref" --jq .sha)
+          test "$client" = "$(git rev-parse HEAD:apps/funclash-client)"
+      - uses: actions/download-artifact@v8
+        with:
+          name: flutter-panel
+          path: artifacts/flutter-panel
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.panel }}
+      - name: Verify Linux x64 CLI
+        env:
+          PRODUCT_URL: ${{ secrets.FUNCLASH_LINUX_X64_URL }}
+          SHA256: ${{ inputs.x64 }}
+        run: bash apps/funclash/receive.sh "$SHA256" artifacts/funclash-cli-linux-x64
+      - name: Verify Linux ARM64 CLI
+        env:
+          PRODUCT_URL: ${{ secrets.FUNCLASH_LINUX_ARM64_URL }}
+          SHA256: ${{ inputs.arm64 }}
+        run: bash apps/funclash/receive.sh "$SHA256" artifacts/funclash-cli-linux-arm64
+      - name: Assemble matching CLI and Web archives
+        run: |
+          version=$(yq -p toml -r '.workspace.package.version' Cargo.toml)
+          test "$version" = "$(yq -r .version apps/funclash-client/pubspec.yaml | cut -d+ -f1)"
+          bash apps/funclash/linux.sh "$version"
+          git ls-tree HEAD apps/ > dist/commits.txt
+      - name: Check the Web client against the bundled service
+        run: |
+          python3 -m pip install playwright
+          python3 test/browser.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distributions
+          path: dist
+          if-no-files-found: error

@@ -68,7 +68,7 @@ jobs:
       - name: Test Flutter panel
         run: |
           yq -i '.hooks.user_defines.rust_api.build_assets = true' pubspec.yaml
-          flutter test test/remote test/manager/core_manager_test.dart test/manager/theme_manager_test.dart test/providers/common_action_test.dart test/core/protocol_contract_test.dart test/tool/packaging_config_test.dart test/lint
+          flutter test test/remote test/views/backup_and_restore_test.dart test/l10n test/manager/core_manager_test.dart test/manager/theme_manager_test.dart test/providers/common_action_test.dart test/core/protocol_contract_test.dart test/tool/packaging_config_test.dart test/lint
 
   package:
     needs: [service, client]

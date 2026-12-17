@@ -67,10 +67,10 @@ jobs:
         run: bash apps/funclash/receive.sh "$SHA256" dist
       - name: Verify asset list and generate checksums
         run: |
+          python3 apps/funclash/products.py files > "$RUNNER_TEMP/expected"
+          mapfile -t expected < "$RUNNER_TEMP/expected"
+          git ls-tree HEAD apps/ | diff -u - dist/commits.txt
           cd dist
-          v=${GITHUB_REF_NAME#v}
-          expected=(commits.txt FunClash-$v-panel.zip {FunClash,funclash-cli}-$v-linux-{x64,arm64}.tar.gz
-            FunClash-$v-macos{,-lite,-controller}-arm64.zip FunClash-$v-android{,-controller}-arm64.apk)
           diff -u <(printf '%s\n' "${expected[@]}" | sort) <(ls -1A | sort)
           for file in "${expected[@]}"; do test -s "$file"; done
           for file in *.apk; do

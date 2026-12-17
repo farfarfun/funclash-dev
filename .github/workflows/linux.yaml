@@ -54,7 +54,12 @@ jobs:
         run: |
           version=$(yq -p toml -r '.workspace.package.version' Cargo.toml)
           test "$version" = "$(yq -r .version apps/funclash-client/pubspec.yaml | cut -d+ -f1)"
-          bash apps/funclash/linux.sh "$version"
+          for arch in arm64 x64; do
+            for edition in full lite; do
+              python3 apps/funclash/products.py build linux "$edition" "$arch"
+            done
+          done
+          python3 apps/funclash/products.py build web panel any
           git ls-tree HEAD apps/ > dist/commits.txt
       - name: Check the Web client against the bundled service
         run: |

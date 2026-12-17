@@ -2,7 +2,7 @@
 
 用一套 Flutter 界面管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
 
-本文描述独立重写分支的源码设计。原生打包和真机验证尚未完成。已发布的 v1.2.0 按对应标签的说明使用。新版从新的数据目录开始，请重新导入订阅地址。
+本文描述主分支的模块化架构。原生打包和真机验证尚未完成。已发布的 v1.2.0 按对应标签的说明使用。新版从新的数据目录开始，请重新导入订阅地址。
 
 ## 当前架构
 
@@ -86,7 +86,7 @@ flowchart TB
 ## 联合开发与发布
 
 ```bash
-git clone --branch rewrite/mit-client --recurse-submodules https://github.com/farfarfun/funclash-dev.git
+git clone --recurse-submodules https://github.com/farfarfun/funclash-dev.git
 cd funclash-dev
 git submodule update --init --recursive
 ```

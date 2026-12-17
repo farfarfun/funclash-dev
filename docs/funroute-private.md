@@ -1,18 +1,18 @@
 # FunRoute 源码与产品交付边界
 
-## 本分支的来源和许可
+## 主分支的来源和许可
 
 | 模块 | 来源与范围 |
 | --- | --- |
 | funclash-dev | MIT 联合工作区、依赖锁、测试与 GitHub Actions |
 | funclash-client | 从空仓库开始独立编写的 MIT Flutter 前端、协议客户端、翻译和测试，无旧仓库的 Git 历史 |
-| funclash | 独立的 MIT 组装分支，仅含组装脚本、平台配置和宿主接线 |
+| funclash | 独立的 MIT 组装代码，仅含组装脚本、平台配置和宿主接线 |
 | funclash-api、funclash-cli | 按作者确认的自有代码采用 MIT，服务直接调用 FunRoute 的宿主接口 |
 | funroute | 当前仍锁定公开的 MIT 基线 v1.2.0，未改变仓库可见性 |
 
 新实现按协议 v2 和 FunRoute 的 `HOST_API.md` 对接。平台工程来自 Flutter SDK 的标准模板。新产品不引用原客户端的应用代码、桥接库、资源、插件、翻译、测试或生成物。
 
-旧版客户端的 [GPLv3 对应源码](https://github.com/farfarfun/funclash/tree/1016934b2954fae146374f971d1d5c4501c09715)、已发布版本及各自标签按原许可保留。新分支只对自有实现声明 MIT。文件比对无法证明全部版权来源。分发前仍需复核实际依赖、平台模板、资源和第三方许可声明。
+旧版客户端的 [GPLv3 对应源码](https://github.com/farfarfun/funclash/tree/1016934b2954fae146374f971d1d5c4501c09715)、已发布版本及各自标签按原许可保留。新版只对自有实现声明 MIT。文件比对无法证明全部版权来源。分发前仍需复核实际依赖、平台模板、资源和第三方许可声明。
 
 ## 后续私有开发
 

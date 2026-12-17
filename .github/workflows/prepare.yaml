@@ -1,0 +1,33 @@
+name: Prepare client release
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/**']
+    paths: ['Cargo.toml', '.github/workflows/prepare.yaml']
+permissions:
+  contents: read
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          cache: true
+      - name: Prepare the client changelog from its pinned history
+        working-directory: apps/funclash
+        run: |
+          git fetch --tags origin
+          flutter pub get
+          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+          dart run tool/changelog.dart release --version "$(yq -r .version pubspec.yaml | cut -d+ -f1)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client-changelog
+          path: |
+            apps/funclash/CHANGELOG.md
+            apps/funclash/changelog.json

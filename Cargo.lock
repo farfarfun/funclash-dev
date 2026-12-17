@@ -1659,7 +1659,7 @@ dependencies = [
 
 [[package]]
 name = "funclash-api"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "funclash-cli"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "funclash-api",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "funclash-service"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "funclash-core",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "funroute"
-version = "0.3.3"
+version = "1.2.0"
 dependencies = [
  "aes 0.9.4",
  "age",
@@ -4097,7 +4097,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash",
  "rustls",
- "socket2 0.5.10",
+ "socket2 0.6.7",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -4136,7 +4136,7 @@ dependencies = [
  "quinn-udp-jls",
  "rustc-hash",
  "rustls-jls",
- "socket2 0.5.10",
+ "socket2 0.6.7",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

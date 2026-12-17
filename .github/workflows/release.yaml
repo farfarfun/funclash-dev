@@ -1,0 +1,105 @@
+name: Unified release
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: Verified Linux run ID
+        required: true
+      macos:
+        description: Verified macOS run ID
+        required: true
+      android:
+        description: SHA-256 of the signed Android artifact
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify workspace, public tags and build revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX: ${{ inputs.linux }}
+          MACOS: ${{ inputs.macos }}
+        run: |
+          set -euo pipefail
+          version=$(yq -p toml -r '.workspace.package.version' Cargo.toml)
+          test "$GITHUB_REF_NAME" = "v$version"
+          git submodule update --init apps/funclash apps/funclash-client apps/funclash-api apps/funclash-cli
+          test "$(yq -r .version apps/funclash-client/pubspec.yaml | cut -d+ -f1)" = "$version"
+          for app in funclash funclash-client funclash-api funclash-cli; do
+            git -C "apps/$app" fetch --no-tags origin "refs/tags/$GITHUB_REF_NAME"
+            test "$(git rev-parse "HEAD:apps/$app")" = "$(git -C "apps/$app" rev-parse 'FETCH_HEAD^{commit}')"
+          done
+          for id in "$LINUX" "$MACOS"; do
+            [[ $id =~ ^[0-9]+$ ]]
+            path=linux
+            if [[ $id == "$MACOS" ]]; then path=native; fi
+            info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+            test "$(jq -r .conclusion <<< "$info")" = success
+            test "$(jq -r .path <<< "$info")" = ".github/workflows/$path.yaml"
+            git diff --exit-code "$(jq -r .head_sha <<< "$info")" HEAD -- apps Cargo.toml Cargo.lock
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.linux }}
+          name: distributions
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.macos }}
+          pattern: macos*
+          path: dist
+          merge-multiple: true
+      - name: Import signed Android packages
+        env:
+          PRODUCT_URL: ${{ secrets.FUNCLASH_SIGNED_URL }}
+          SHA256: ${{ inputs.android }}
+        run: bash apps/funclash/receive.sh "$SHA256" dist
+      - name: Verify asset list and generate checksums
+        run: |
+          cd dist
+          v=${GITHUB_REF_NAME#v}
+          expected=(commits.txt FunClash-$v-panel.zip {FunClash,funclash-cli}-$v-linux-{x64,arm64}.tar.gz
+            FunClash-$v-macos{,-lite,-controller}-arm64.zip FunClash-$v-android{,-controller}-arm64.apk)
+          diff -u <(printf '%s\n' "${expected[@]}" | sort) <(ls -1A | sort)
+          for file in "${expected[@]}"; do test -s "$file"; done
+          for file in *.apk; do
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$file"
+          done
+          sha256sum "${expected[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist
+          if-no-files-found: error
+  publish:
+    needs: collect
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "FunClash $GITHUB_REF_NAME" \
+            --notes-file "docs/release-${GITHUB_REF_NAME#v}.md"

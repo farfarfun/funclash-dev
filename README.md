@@ -2,7 +2,9 @@
 
 用一套 Flutter 界面管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
 
-本文描述主分支的模块化架构。原生打包和真机验证尚未完成。新版从新的数据目录开始，请重新导入订阅地址。
+[下载发布版本](https://github.com/farfarfun/funclash-dev/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
+
+新版从新的数据目录开始，请重新导入订阅地址。
 
 ## 当前架构
 
@@ -14,7 +16,7 @@
 | [funclash](apps/funclash) | 产品组装、平台配置及 Android 授权接线 | `native.sh`、`linux.sh`、`macos/`、`android/` |
 | [funclash-cli](apps/funclash-cli) | Linux 服务入口、桌面子进程、局域网 HTTPS 与证书 | `src/main.rs`、`src/lan.rs` |
 | [funclash-api](apps/funclash-api) | WebSocket 鉴权、命令和事件、可选静态资源、订阅和 WebDAV、Android VPN 宿主 | `src/lib.rs`、`service/`、`android/` |
-| [funroute](apps/funroute) | 订阅解析、规则、DNS、代理组、监听器和流量转发 | `HOST_API.md`、`src/` |
+| funroute（私有） | 订阅解析、规则、DNS、代理组、监听器和流量转发 | `HOST_API.md`、`src/` |
 
 ```mermaid
 flowchart TB
@@ -85,16 +87,19 @@ flowchart TB
 
 ## 联合开发与发布
 
+公开仓库提供 Flutter 前端、组装脚本、API 与 CLI 的自有代码。FunRoute 已设为私有。仅开发前端或远程控制界面时无需核心访问权限。
+
 ```bash
-git clone --recurse-submodules https://github.com/farfarfun/funclash-dev.git
+git clone https://github.com/farfarfun/funclash-dev.git
 cd funclash-dev
-git submodule update --init --recursive
+git submodule update --init .agents apps/funclash-client apps/funclash apps/funclash-api apps/funclash-cli
 ```
 
-各子仓库分别提交后，由主仓库锁定完整提交。版本号以根目录 `Cargo.toml` 中的 `workspace.package.version` 为准。各模块统一使用同名标签，工作流核对版本与提交。编译、生成平台工程、测试和打包在 GitHub Actions 执行。
+获得核心仓库权限的维护者可以另外执行 `git submodule update --init apps/funroute`。所有构建、测试、签名和打包均在 GitHub Actions 上执行。主仓库固定五个产品子模块的提交，按根目录 `Cargo.toml` 的版本统一打标签。
 
-- [联合构建](.github/workflows/build.yaml) 分别构建 Linux Rust 服务和独立前端，再由组装仓库组合 CLI、Web 与一体包。
-- [原生预览](.github/workflows/native.yaml) 按所选组合生成预览。Mac 使用临时签名，Android 为 ARM64 调试包，正式签名与统一分发待接入。
-- [发布说明](.github/workflows/prepare.yaml) 从各仓库自己的提交历史生成变更记录。
+- [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
+- 私有产品任务只构建所选工作区需要的 CLI 与 Android 宿主。FunRoute 标签不触发独立编译和发布。
+- [Linux](.github/workflows/linux.yaml)、[Mac](.github/workflows/native.yaml) 和 [Android](apps/funclash/.github/workflows/android.yaml) 组装任务校验二进制摘要。Android 在独立任务中签名并比对证书指纹，Mac 使用临时签名。
+- [统一发布](.github/workflows/release.yaml) 核对标签、源码版本、交付清单和 SHA-256。[发布步骤及源码边界](docs/funroute-private.md) 说明如何准备每个任务。
 
-新工作区、前端、组装、API 和 CLI 的自有代码采用 MIT。旧版继续适用原许可，第三方组件按各自许可分发。当前仍引用公开的 FunRoute v1.2.0。后续私有核心仅打版本标签，私有源码的构建隔离见[核心与交付边界](docs/funroute-private.md)。
+工作区、前端、组装、API 和 CLI 的自有代码采用 MIT。旧版继续适用原许可，第三方组件按各自许可分发。

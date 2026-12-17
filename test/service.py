@@ -1,5 +1,6 @@
 """Exercise the packaged binary and its browser protocol with an offline subscription."""
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ from websockets.exceptions import InvalidStatus
 
 
 class Subscription(BaseHTTPRequestHandler):
+    folder = "/private/FunClash/"
+    manifest = folder + "subscriptions-v1.json"
     content = b"""
 mixed-port: 1
 allow-lan: true
@@ -26,10 +29,51 @@ proxies:
   - {name: second, type: socks5, server: 127.0.0.1, port: 9021}
 """
 
-    def do_GET(self):
-        self.send_response(200)
+    def respond(self, code, body=b""):
+        self.send_response(code)
         self.end_headers()
-        self.wfile.write(self.content)
+        self.wfile.write(body)
+
+    def authorize(self):
+        auth = self.headers.get("Authorization", "")
+        if self.server.digest:
+            if auth.startswith("Digest ") and f'uri="{self.path}"' in auth:
+                return True
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Digest realm="dav", nonce="12345", qop="auth"')
+            self.end_headers()
+        elif auth == "Basic " + base64.b64encode(b"reader:dav-secret").decode():
+            return True
+        else:
+            self.respond(401)
+        return False
+
+    def do_GET(self):
+        if self.path.startswith("/sub"):
+            assert not self.headers.get("Authorization")
+            return self.respond(200, self.content)
+        if self.path.startswith("/redirect/"):
+            self.send_response(302)
+            self.send_header("Location", self.manifest)
+            self.end_headers()
+            return
+        if self.authorize():
+            assert self.path == self.manifest
+            if self.server.file is None:
+                return self.respond(404)
+            self.respond(200, self.server.file)
+
+    def do_MKCOL(self):
+        if self.authorize():
+            assert self.path == self.folder
+            self.respond(201 if self.server.file is None else 405)
+
+    def do_PUT(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.authorize():
+            assert self.path == self.manifest
+            self.server.file = body
+            self.respond(204)
 
 
 def free_port():
@@ -82,9 +126,23 @@ origin = f"http://{host}"
 bridge = f"ws://{host}/bridge"
 with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscription) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    server.digest = False
+    server.file = None
+    sample = Subscription.content
+    dav = {"uri": f"http://127.0.0.1:{server.server_port}/private", "user": "reader",
+           "password": "dav-secret"}
     data = Path(tmp)
     with service(data) as (ws, state):
         assert state["profiles"] == []
+        assert state["webDav"] == {"configured": False}
+        call("panel.setWebDav", {**dav, "password": "wrong"}, failure=True)
+        call("panel.setWebDav", {**dav, "uri": "http://example.com/"}, failure=True)
+        call("panel.setWebDav", {**dav, "uri": dav["uri"].replace("private", "redirect")}, failure=True)
+        call("panel.setWebDav", dav)
+        assert receive(ws, "service")["service"]["webDav"] == {
+            "configured": True, "auto": False, "failed": False, "lastSync": None}
+        call("panel.backupSubscriptions", failure=True)
+        assert server.file is None
         try:
             with connect(bridge, origin="http://other.invalid"):
                 raise AssertionError("cross-origin connection accepted")
@@ -103,6 +161,12 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         with socket.create_connection(("127.0.0.1", proxy), timeout=3):
             pass
         call("panel.selectProxy", {"profileId": profile, "group": "Proxy", "proxy": "second"})
+        assert call("panel.backupSubscriptions") == 1
+        shared = {"label": "sample", "url": url}
+        assert json.loads(server.file) == {"version": 1, "subscriptions": [shared]}
+        server.digest = True
+        assert call("panel.backupSubscriptions") == 1
+        server.digest = False
         Subscription.content = b"invalid"
         call("panel.updateSubscription", profile, failure=True)
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
@@ -116,4 +180,47 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.setRunning", True)
         call("panel.deleteSubscription", profile)
         assert call("panel.getStartTime") is None
+    Subscription.content = sample
+    second = data / "second"
+    with service(second) as (ws, state):
+        call("panel.setWebDav", dav)
+        call("panel.backupSubscriptions", failure=True)
+        assert call("panel.restoreSubscriptions") == 1
+        state = receive(ws, "service")["service"]
+        assert state["active"] and not state["startedAt"] and state["profiles"][0]["picks"] == {}
+        assert state["webDav"]["lastSync"]
+        assert url not in json.dumps(state) and dav["password"] not in json.dumps(state)
+        assert call("panel.restoreSubscriptions") == 0
+        active = state["active"]
+        call("panel.selectProxy", {"profileId": active, "group": "Proxy", "proxy": "second"})
+        call("panel.setMode", "global")
+        call("panel.setRunning", True)
+        before = receive(ws, "service")["service"]
+        extra = {"label": "more", "url": url + "-2"}
+        server.file = json.dumps({"version": 1, "subscriptions": [
+            extra, {"label": "bad", "url": "file:///invalid"}]}).encode()
+        call("panel.restoreSubscriptions", failure=True)
+        failed = receive(ws, "service")["service"]
+        assert failed["webDav"]["failed"] and failed["profiles"] == before["profiles"]
+        for invalid in (b"PK", b'{"version":2,"subscriptions":[]}', b"x" * (2**21 + 1)):
+            server.file = invalid
+            call("panel.restoreSubscriptions", failure=True)
+        server.file = json.dumps({"version": 1, "subscriptions": [extra, extra]}).encode()
+        assert call("panel.restoreSubscriptions") == 1
+        merged = receive(ws, "service")["service"]
+        assert merged["profiles"][0] == before["profiles"][0] and len(merged["profiles"]) == 2
+        assert merged["startedAt"] == before["startedAt"] and merged["mode"] == "global"
+        assert not merged["webDav"]["failed"] and merged["active"] == active
+        call("panel.setWebDavAuto", True)
+        server.file = json.dumps({"version": 1, "subscriptions": [
+            {"label": "auto", "url": url + "-3"}]}).encode()
+    with service(second) as (ws, state):
+        if len(state["profiles"]) == 2:
+            state = receive(ws, "service")["service"]
+        assert state["webDav"]["auto"] and state["profiles"][-1]["label"] == "auto"
+        assert state["active"] == active and state["startedAt"]
+        call("panel.setWebDav")
+        assert receive(ws, "service")["service"]["webDav"] == {"configured": False}
+        assert dav["password"] not in (second / "profiles.json").read_text()
+        call("panel.restoreSubscriptions", failure=True)
     server.shutdown()

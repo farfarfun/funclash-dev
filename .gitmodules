@@ -6,3 +6,15 @@
 	path = .agents
 	url = https://github.com/farfarfun/funclash-agents.git
 	branch = master
+[submodule "apps/funroute"]
+	path = apps/funroute
+	url = https://github.com/farfarfun/funroute.git
+	branch = master
+[submodule "apps/funclash-api"]
+	path = apps/funclash-api
+	url = https://github.com/farfarfun/funclash-api.git
+	branch = master
+[submodule "apps/funclash-cli"]
+	path = apps/funclash-cli
+	url = https://github.com/farfarfun/funclash-cli.git
+	branch = master

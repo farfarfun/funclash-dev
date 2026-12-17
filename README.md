@@ -23,7 +23,7 @@ flowchart TB
     UI["funclash-client · Flutter"] --> Mac["Mac · 托管 CLI"]
     UI --> Android["Android · VPN 服务"]
     UI -->|HTTPS / WSS| LAN["Mac 或 Linux · CLI 局域网入口"]
-    Controller["独立控制端 · 1.2.0 界面 · GPLv3"] -->|协议 v2 /bridge| LAN
+    Controller["独立控制端 · 1.2.0 界面"] -->|协议 v2 /bridge| LAN
     Browser["浏览器"] -->|加载可选 Web 面板| LAN
     Mac --> API["funclash-api · 每台主机独立运行"]
     Android --> API
@@ -37,7 +37,7 @@ flowchart TB
 
 ### 基于 1.2.0 的独立控制端
 
-[`funclash-client/controller`](https://github.com/farfarfun/funclash-client/tree/master/controller) 从 1.2.0 的 Flutter 源码继续开发，保留 GPLv3。它通过公开协议连接单独安装的主机，无需访问 FunRoute 源码。现有一体版的构建流程只使用客户端根目录下的 MIT 包。
+[`funclash-client/controller`](https://github.com/farfarfun/funclash-client/tree/master/controller) 沿用 1.2.0 的 Flutter 界面，源自 [FlClash](https://github.com/concord-net/FlClash)。当前控制端采用 [MIT 许可](https://github.com/farfarfun/funclash-client/blob/master/controller/LICENSE)，通过公开协议连接单独安装的主机，无需访问 FunRoute 源码。一体版仍使用客户端根目录下的 Flutter 包。
 
 [独立工作流](https://github.com/farfarfun/funclash-client/actions/workflows/controller.yaml) 生成 `controller-web` 预览包，内含许可证和对应源码。解压到单独的空目录，设置服务端环境变量 `FUNCLASH_WEB` 指向该目录，重启 CLI 后用主机提供的管理链接打开。请将服务数据目录留在网页目录之外。跨主机访问时，目标主机须允许面板来源。
 
@@ -112,4 +112,4 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Linux](.github/workflows/linux.yaml)、[Mac](.github/workflows/native.yaml) 和 [Android](apps/funclash/.github/workflows/android.yaml) 组装任务校验二进制摘要。Android 在独立任务中签名并比对证书指纹，Mac 使用临时签名。
 - [工作区校验](.github/workflows/release.yaml) 核对标签、源码版本、交付清单和 SHA-256。正式下载统一由 [funclash](https://github.com/farfarfun/funclash/releases/latest) 发布。[发布步骤及源码边界](docs/funroute-private.md) 说明如何准备每个任务。
 
-工作区、组装、API、CLI 和一体版 Flutter 自有代码采用 MIT。独立控制端 `funclash-client/controller/` 采用 GPLv3。FunRoute 保持私有。旧版本和第三方组件沿用各自的许可。
+工作区、组装、API、CLI、一体版 Flutter 客户端和独立控制端采用 MIT 许可。FunRoute 保持私有。旧版本和第三方组件沿用各自的许可。

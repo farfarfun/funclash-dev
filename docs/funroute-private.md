@@ -5,14 +5,14 @@
 | 模块 | 来源与范围 |
 | --- | --- |
 | funclash-dev | MIT 联合工作区、依赖锁、测试与 GitHub Actions |
-| funclash-client | 从空仓库开始独立编写的 MIT Flutter 前端、协议客户端、翻译和测试，无旧仓库的 Git 历史 |
+| funclash-client | 根目录是独立编写的 MIT Flutter 客户端。`controller/` 沿用源自 FlClash 的 FunClash 1.2.0 界面，经权利人授权按 MIT 发布，保留原作者署名 |
 | funclash | 独立的 MIT 组装代码，仅含组装脚本、平台配置和宿主接线 |
 | funclash-api、funclash-cli | 按作者确认的自有代码采用 MIT，服务直接调用 FunRoute 的宿主接口 |
 | funroute | 私有仓库，公开工作区仅记录提交指针。此前公开版本的授权保持有效 |
 
-新实现按协议 v2 和 FunRoute 的 `HOST_API.md` 对接。平台工程来自 Flutter SDK 的标准模板。新产品不引用原客户端的应用代码、桥接库、资源、插件、翻译、测试或生成物。
+两套 Flutter 入口通过协议 v2 访问主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。正式客户端使用根目录的 Flutter 工程，平台工程来自 Flutter SDK 的标准模板。`controller/` 的独立工作流只构建 Web 预览，随包提供[独立控制端许可证](https://github.com/farfarfun/funclash-client/blob/master/controller/LICENSE)和对应源码。
 
-旧版客户端仍按原许可授权。组装仓库已重置历史并移除旧标签和发布包，旧工作区提交中的客户端指针可能无法再检出。新版只对自有实现声明 MIT。文件比对无法证明全部版权来源。分发前仍需复核实际依赖、平台模板、资源和第三方许可声明。
+旧版客户端仍按原许可授权。组装仓库已重置历史并移除旧标签和发布包，旧工作区提交中的客户端指针可能无法再检出。第三方代码、字体和图标保留各自的许可和声明。分发前仍需复核实际依赖、平台模板、资源和第三方许可声明。
 
 ## 产品构建与发布
 

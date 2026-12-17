@@ -1,6 +1,6 @@
 # FunClash 联合开发工作区
 
-用一套 Flutter 界面管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
+用 Flutter 客户端管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
 
 [下载发布版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
 
@@ -37,7 +37,9 @@ flowchart TB
 
 ### 基于 1.2.0 的独立控制端
 
-[`funclash-client/controller`](https://github.com/farfarfun/funclash-client/tree/master/controller) 沿用 1.2.0 的 Flutter 界面，源自 [FlClash](https://github.com/concord-net/FlClash)。当前控制端采用 [MIT 许可](https://github.com/farfarfun/funclash-client/blob/master/controller/LICENSE)，通过公开协议连接单独安装的主机，无需访问 FunRoute 源码。一体版仍使用客户端根目录下的 Flutter 包。
+[`funclash-client/controller`](https://github.com/farfarfun/funclash-client/tree/master/controller) 沿用 1.2.0 的 Flutter 界面，源自 [FlClash](https://github.com/concord-net/FlClash)。当前控制端采用 [MIT 许可](https://github.com/farfarfun/funclash-client/blob/master/controller/LICENSE)，通过公开协议连接单独安装的主机，无需访问 FunRoute 源码。
+
+正式版的 Flutter 应用和 Web 面板都从 `funclash-client/lib/main.dart` 构建。Mac 和 Android 的 `Controller` 版通过 `FUNCLASH_LOCAL=false` 关闭本机托管。`controller/lib/main.dart` 是独立 Web 预览入口，额外连接的主机在退出「远程面板」页面时断开。
 
 [独立工作流](https://github.com/farfarfun/funclash-client/actions/workflows/controller.yaml) 生成 `controller-web` 预览包，内含许可证和对应源码。解压到单独的空目录，设置服务端环境变量 `FUNCLASH_WEB` 指向该目录，重启 CLI 后用主机提供的管理链接打开。请将服务数据目录留在网页目录之外。跨主机访问时，目标主机须允许面板来源。
 

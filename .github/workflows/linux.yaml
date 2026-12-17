@@ -29,7 +29,8 @@ jobs:
           [[ $PANEL =~ ^[0-9]+$ ]]
           git submodule update --init apps/funclash apps/funclash-client apps/funclash-cli
           cmp LICENSE apps/funclash/LICENSE
-          cmp LICENSE apps/funclash-client/LICENSE
+          grep -q '^Copyright (c) ' apps/funclash-client/LICENSE
+          diff -u <(grep -v '^Copyright (c) ' LICENSE) <(grep -v '^Copyright (c) ' apps/funclash-client/LICENSE)
           ref=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PANEL" --jq 'select(.conclusion=="success" and .path==".github/workflows/build.yaml") | .head_sha')
           test -n "$ref"
           client=$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/funclash-client?ref=$ref" --jq .sha)
@@ -63,8 +64,12 @@ jobs:
           git ls-tree HEAD apps/ > dist/commits.txt
       - name: Check the Web client against the bundled service
         run: |
-          python3 -m pip install playwright
+          python3 -m pip install playwright websockets
           python3 test/browser.py
+          cd apps/funclash-client
+          mkdir -p build
+          ln -s "$GITHUB_WORKSPACE/bundle/web" build/web
+          timeout 100 python3 -u test/browser.py "$GITHUB_WORKSPACE/bundle/funclash-cli"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: distributions

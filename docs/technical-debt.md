@@ -12,6 +12,10 @@
 | 一控多 | Mac、Android 保存远端链接。临时断线自动退避，拒绝授权或原生端证书指纹变更后停止。移除时取消重试。 | Flutter `session_test.dart` 覆盖两台设备部分失败、TLS 指纹变化、重试和移除。 `test/browser.py` 检查打包的网页连接和流量订阅。 |
 | 发布 | 提交 Flutter 与 Rust 依赖锁，发布工作流引用固定 Actions 提交。产品清单生成校验列表及直链，发布后复核 GitHub 文件摘要。 | `products.py`、`tools/assemble.py`、`release.yaml`、`publish.yaml`、`tools/downloads.py`。 |
 
+## 依赖核对
+
+对照 2.1.0 的 `Cargo.lock` 检查了 629 个注册表条目的许可元数据。两个 `r-efi` 条目可以选择 MIT 或 Apache-2.0，`self_cell` 可以选择 Apache-2.0。检查了 `pubspec.lock` 中 57 个托管包的归档摘要和顶层许可文本。此范围包含开发和其他目标平台的依赖，未覆盖系统 SDK、内嵌资源、原生间接依赖及逐文件版权审查。
+
 ## 仍需外部条件和真实环境
 
 - **Mac** 缺少 Apple Developer ID 证书与公证凭据，应用采用临时签名。需在全新 Mac 上检查 Gatekeeper、钥匙串授权、睡眠恢复和网络设置的实际写入及恢复。代理工具不会自动修改系统配置，退出应用前要手动关闭系统代理。

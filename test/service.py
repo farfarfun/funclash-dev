@@ -41,6 +41,8 @@ proxies:
 
     def respond(self, code, body=b""):
         self.send_response(code)
+        if self.path.startswith("/sub"):
+            self.send_header("Subscription-Userinfo","upload=123; download=456; total=1000; custom=999")
         self.end_headers()
         self.wfile.write(body)
 
@@ -211,7 +213,11 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.importSubscription", {"url": url, "label": "sample"})
         state = receive(ws, "service")["service"]
         assert url not in json.dumps(state)
+        assert state["profiles"][0]["quota"] == {"upload": 123, "download": 456, "total": 1000}
         profile = state["active"]
+        assert call("panel.activity", "live") == []
+        call("panel.delays", {"profileId": profile, "nodes": ["bad"] * 7}, failure=True)
+        assert call("panel.delays", {"profileId": profile, "nodes": ["absent"]}) == {"absent": None}
         available = call("getProxies")
         assert "Proxy" in available["all"] and "GLOBAL" in available["all"]
         assert available["proxies"]["Proxy"]["all"] == ["first", "second"]
@@ -247,6 +253,10 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
         ws.send(json.dumps({"c": "core", "p": {"watchTraffic": True}}))
         stats = receive(ws, "traffic")["traffic"]
+        assert all(isinstance(stats[k], int) for k in ("live","requests","dns"))
+        for view in ("live", "requests", "dns"):
+            assert isinstance(call("panel.activity", view), list)
+        call("panel.activity", "unknown", failure=True)
         for kind in ("rate", "total"):
             assert all(isinstance(stats[kind][field], int) for field in ("up", "down"))
     with service(data) as (ws, restored):

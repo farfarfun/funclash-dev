@@ -23,7 +23,6 @@ jobs:
         with:
           flutter-version: '3.47.6'
           cache: true
-          cache-key: flutter-sdk-:os:-:channel:-:version:-:arch:
       - run: flutter pub get
       - run: flutter gen-l10n
       - run: flutter analyze --no-fatal-infos

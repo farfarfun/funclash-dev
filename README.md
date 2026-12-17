@@ -1,14 +1,54 @@
 # FunClash 联合开发工作区
 
-FunClash 用同一套 Flutter 界面管理本机和远程服务。可以从 Android、Windows、macOS、Linux 或浏览器连接多台运行 Rust 服务的主机。NAS 安装独立服务即可，无需桌面环境。
+FunClash 支持在 Android、Windows、macOS 和 Linux 上运行本机代理，也支持从原生应用或浏览器管理多台 NAS 和服务器。NAS 只需安装独立服务，无需桌面环境。
 
-| 目录 | 负责内容 |
-| --- | --- |
-| [apps/funroute](https://github.com/farfarfun/funroute) | FunRoute 代理内核 |
-| [apps/funclash](https://github.com/farfarfun/funclash) | Flutter 原生应用、Web 面板、桌面 IPC 和 Android JNI 适配 |
-| [apps/funclash-api](https://github.com/farfarfun/funclash-api) | 订阅处理、状态持久化、运行控制、鉴权和 WebSocket API |
-| [apps/funclash-cli](https://github.com/farfarfun/funclash-cli) | 命令行入口，可以只启动 API，也可以同时提供面板 |
-| [.agents](https://github.com/farfarfun/funclash-agents) | 开发约定与仓库技能 |
+## 当前架构
+
+**Flutter 负责交互，Rust 服务管理每台主机，FunRoute 处理代理流量。** 关闭远程面板后，各主机仍能独立转发流量和刷新订阅。
+
+### 一控多
+
+```mermaid
+flowchart TB
+    App["Android / Windows / macOS / Linux"] --> Panel["Flutter 远程面板"]
+    Browser["浏览器"] --> Panel
+    Panel <-->|"WebSocket /bridge"| A["NAS A · funclash-cli serve"]
+    Panel <-->|"WebSocket /bridge"| B["主机 B · funclash-cli api"]
+    A --> CoreA["A 的 FunRoute 和代理端口"]
+    B --> CoreB["B 的 FunRoute 和代理端口"]
+    A -.->|"手动备份"| DAV[("可选 WebDAV 订阅清单")]
+    DAV -.->|"手动或定时拉取"| B
+```
+
+例如，浏览器从 NAS A 加载面板后，可以同时连接 A 和 B。面板为每台主机建立独立的 WebSocket 会话，使用协议 v2 和该主机的令牌鉴权，接收状态和流量更新。批量操作并行发送，分别显示结果。B 的管理请求和代理流量都无需经过 A。
+
+### 仓库与模块
+
+主仓库 `funclash-dev` 通过 Git 子模块锁定四个产品仓库的提交，用根目录的 Cargo 工作区和 GitHub Actions 统一构建、测试和发布。
+
+| 仓库或目录 | 职责 | 关键入口 |
+| --- | --- | --- |
+| [apps/funclash](https://github.com/farfarfun/funclash) | Flutter 原生应用和 Web 面板，共用远程设备管理界面和协议客户端 | `lib/views/remote_panel.dart`、`lib/remote/` |
+| `apps/funclash/core` | Rust 包 `funclash-core`，把配置、代理选择和启停命令转换为内核调用，提供桌面 IPC 和 Android JNI 入口 | `src/lib.rs`、`src/main.rs`、`src/android.rs` |
+| [apps/funclash-cli](https://github.com/farfarfun/funclash-cli) | 解析启动参数和环境变量。`serve` 提供 Web 面板和 API，`api` 仅提供 API | `src/main.rs` |
+| [apps/funclash-api](https://github.com/farfarfun/funclash-api) | 托管可选的 Web 静态资源，校验来源与令牌，处理 WebSocket 命令和推送 | `src/lib.rs` |
+| `apps/funclash-api/service` | Rust 包 `funclash-service`，管理订阅、节点选择、代理模式、启停、定时刷新和 WebDAV 同步 | `src/lib.rs`、`src/profiles.rs`、`src/webdav.rs` |
+| [apps/funroute](https://github.com/farfarfun/funroute) | Rust 代理内核，负责订阅解析、规则匹配、DNS、代理组和网络转发 | `HOST_API.md`、`src/` |
+
+开发约定和仓库技能由独立的 [.agents](https://github.com/farfarfun/funclash-agents) 子模块维护。
+
+### 运行方式与数据归属
+
+| 场景 | 调用路径 | 谁保存状态 |
+| --- | --- | --- |
+| 桌面本机代理 | Flutter → Unix 套接字或 Windows 命名管道 → 独立的 Rust Core 进程 → FunRoute | 本机应用管理配置、数据库和 Core 进程 |
+| Android 本机代理 | Flutter → Android 服务 → JNI → Rust Core → FunRoute | 本机应用保存配置，Android 服务管理 VPN 生命周期 |
+| 原生应用内置网页面板 | 浏览器 → 应用内的 `PanelHost` → 本机配置、数据库、文件与 Core 接口 | 数据归原生应用，面板随应用运行 |
+| NAS 或服务器 | Flutter 远程面板 → `funclash-api` → `funclash-service` → `funclash-core` → FunRoute | 每台服务在自己的 `FUNCLASH_DATA` 目录保存令牌和 `profiles.json` |
+
+独立部署时，CLI、API、服务逻辑和内核都在 **一个 Rust 进程** 里。管理端口默认是 `127.0.0.1:8818`，代理端口默认是 `127.0.0.1:7890`。管理连接传递命令、状态和流量统计，实际代理请求由目标主机上的 FunRoute 转发。
+
+**WebDAV 只共享订阅名称和地址。** 每台服务自行下载节点，保留自己的当前订阅、节点选择、模式和启停状态。共享清单由当前开发分支新增，已发布的 `v1.2.0` 不含此功能。配置方法见[用 WebDAV 给多台设备分发订阅](#用-webdav-给多台设备分发订阅)。
 
 ## 在 NAS 上使用
 

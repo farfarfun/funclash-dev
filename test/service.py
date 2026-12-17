@@ -37,6 +37,8 @@ allow-lan: true
 proxies:
   - {name: first, type: socks5, server: 127.0.0.1, port: 9020}
   - {name: second, type: socks5, server: 127.0.0.1, port: 9021}
+  - {name: both, type: hysteria2, server: example.org, port: 443, password: demo, udp: true, mport: ignored, ports: "10000-10005"}
+  - {name: alias, type: hysteria2, server: example.org, password: demo, mport: "10000-10005"}
 """
 
     def respond(self, code, body=b""):
@@ -215,12 +217,24 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         assert url not in json.dumps(state)
         assert state["profiles"][0]["quota"] == {"upload": 123, "download": 456, "total": 1000}
         profile = state["active"]
+        settings = {"airportUrl": "https://example.org/account", "intervalMinutes": 120, "autoUpdate": False}
+        edit = {"id": profile, "label": "edited", "settings": settings}
+        for invalid in ({"airportUrl": "javascript:alert(1)"}, {"airportUrl": url}, {"intervalMinutes": 0}):
+            call("panel.editSubscription", {**edit, "settings": {**settings, **invalid}}, failure=True)
+        call("panel.editSubscription", edit)
+        assert receive(ws, "service")["service"]["profiles"][0]["settings"] == settings
+        call("panel.updateSubscription", profile)
+        updated = receive(ws, "service")["service"]["profiles"][0]
+        assert updated["settings"] == settings and updated["label"] == "edited" and url not in json.dumps(updated)
+        Subscription.content = b"invalid"
+        call("panel.editSubscription", {**edit, "url": url + "-new"}, failure=True)
+        Subscription.content = sample
         assert call("panel.activity", "live") == []
         call("panel.delays", {"profileId": profile, "nodes": ["bad"] * 7}, failure=True)
         assert call("panel.delays", {"profileId": profile, "nodes": ["absent"]}) == {"absent": None}
         available = call("getProxies")
         assert "Proxy" in available["all"] and "GLOBAL" in available["all"]
-        assert available["proxies"]["Proxy"]["all"] == ["first", "second"]
+        assert available["proxies"]["Proxy"]["all"] == ["first", "second", "both", "alias"]
         with socket.socket() as occupied:
             occupied.bind(("127.0.0.1", proxy))
             occupied.listen()
@@ -261,6 +275,7 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
             assert all(isinstance(stats[kind][field], int) for field in ("up", "down"))
     with service(data) as (ws, restored):
         assert call("panel.devices") == devices[1:]
+        assert restored["profiles"][0]["settings"] == settings
         assert restored["active"] == profile and restored["startedAt"]
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
         call("panel.setRunning", False)
@@ -278,6 +293,7 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         state = receive(ws, "service")["service"]
         assert state["active"] and not state["startedAt"] and state["profiles"][0]["picks"] == {}
         assert state["webDav"]["lastSync"]
+        assert state["profiles"][0]["settings"] == settings
         assert url not in json.dumps(state) and dav["password"] not in json.dumps(state)
         server.waiting = threading.Event()
         server.resume = threading.Event()

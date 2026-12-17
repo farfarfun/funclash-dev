@@ -13,17 +13,22 @@ jobs:
       run:
         working-directory: apps/funclash-client
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check out only the Flutter client
         working-directory: .
         run: |
           git submodule update --init apps/funclash-client
           cmp LICENSE apps/funclash-client/LICENSE
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.47.6'
           cache: true
       - run: flutter pub get
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flutter-dependencies
+          path: apps/funclash-client/pubspec.lock
+          if-no-files-found: error
       - run: flutter gen-l10n
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
@@ -31,7 +36,7 @@ jobs:
           flutter build web --release --wasm --no-web-resources-cdn
           cp LICENSE build/web/
           cd build/web && zip -qr ../../panel.zip .
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: flutter-panel
           path: apps/funclash-client/panel.zip

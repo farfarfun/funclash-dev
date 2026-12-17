@@ -7,11 +7,11 @@ This file is the entry point for AI coding agents working in the `funclash-dev` 
 
 Development happens from this root (`funclash-dev`), which orchestrates the repositories as Git submodules:
 
-- `apps/funclash-client/`: Flutter client and Web panel. Flutter paths such as `lib/`, `test/`, and `web/` are relative to this repository. Localizations use Flutter gen-l10n.
+- `apps/funclash-client/`: Flutter application and Web panel sharing `lib/main.dart`. Flutter paths such as `lib/`, `test/`, and `web/` are relative to this repository. Actions runs `intl_utils:generate` and `build_runner build` before analysis, tests and packaging.
 - `apps/funclash/`: product assembly, platform settings and Android permission adapter.
 - `apps/funclash-api/`: Rust API, service state and Android VPN/JNI hosting. `apps/funclash-cli/` owns desktop and Linux process entry points and LAN sharing.
 - `apps/funroute/`: the engine pinned by the parent workspace. See `HOST_API.md` for the embedding contract.
-- The previous application and its generated files are outside the new build. References in `.agents/` to the earlier client layout apply only to that version.
+- `apps/funclash-client/lib/remote/device.dart` owns the device directory and independent sessions. The [workspace guide](README.md) and [Actions workflow](.github/workflows/build.yaml) document the current layout and build steps.
 
 ## Start Here
 

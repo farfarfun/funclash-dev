@@ -73,7 +73,16 @@ with tempfile.TemporaryDirectory() as directory:
             assert command(child, "0.0.0.0") == "error"
             assert command(child, "127.0.0.1") == "error"
             link = command(child, ip)
-            use_link(link, page=False, stop=child)
+            assert "token=" not in link
+            with connect("ws://" + local.netloc + "/bridge", origin="http://" + local.netloc) as owner:
+                token = parse_qs(local.fragment)["token"][0]
+                owner.send(json.dumps({"hello": {"protocol": 2, "token": token}}))
+                assert json.loads(owner.recv(5))["welcome"]["config"]["owner"]
+                owner.send(json.dumps({"c": "core", "p": {"id": "x", "method": "panel.pair", "arguments": "phone"}}))
+                peer = json.loads(owner.recv(5))["p"]["result"]
+                use_link(link + "&token=" + peer, page=False, stop=child)
+                owner.send(json.dumps({"c": "core", "p": {"id": "y", "method": "panel.devices"}}))
+                assert json.loads(owner.recv(5))["p"]["result"] == []
             with socket.create_connection((local.hostname, local.port), timeout=3):
                 pass
             child.stdin.close()
@@ -93,7 +102,7 @@ with tempfile.TemporaryDirectory() as directory:
                     break
                 time.sleep(0.05)
             assert path.stat().st_mode & 0o077 == 0
-            assert path.read_text() == link
-            use_link(link, page=True)
+            assert path.read_text().endswith(urlsplit(link).fragment)
+            use_link(path.read_text(), page=True)
         finally:
             server.terminate()

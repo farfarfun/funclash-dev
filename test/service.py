@@ -1,6 +1,7 @@
 """Exercise the packaged binary and its browser protocol with an offline subscription."""
 
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,12 +17,20 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from websockets.sync.client import connect
-from websockets.exceptions import InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+
+
+def backup(entries):
+    nonce, salt = os.urandom(12), os.urandom(16)
+    key = hashlib.pbkdf2_hmac("sha256", dav["passphrase"].encode(), salt, 600000)
+    plain = json.dumps({"version": 2, "subscriptions": entries}).encode()
+    return ChaCha20Poly1305(key).encrypt(nonce, plain, b"FunClash subscriptions v2") + nonce + salt
 
 
 class Subscription(BaseHTTPRequestHandler):
     folder = "/private/FunClash/"
-    manifest = folder + "subscriptions-v1.json"
+    manifest = folder + "subscriptions-v2.enc"
     content = b"""
 mixed-port: 1
 allow-lan: true
@@ -104,7 +113,7 @@ def service(data):
                 time.sleep(0.05)
         else:
             raise AssertionError("API did not start")
-        token = (data / "panel.token").read_text().strip()
+        token = (data / "owner.token").read_text().strip()
         with connect(bridge, origin=origin) as ws:
             ws.send(json.dumps({"hello": {"protocol": 2, "token": token}}))
             welcome = json.loads(ws.recv(5))["welcome"]
@@ -139,10 +148,45 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
     server.file = None
     sample = Subscription.content
     dav = {"uri": f"http://127.0.0.1:{server.server_port}/private", "user": "reader",
-           "password": "dav-secret"}
-    data = Path(tmp)
+           "password": "dav-secret", "passphrase": "independent-backup-password"}
+    data = Path(tmp) / "first"
+    data.mkdir()
+    key_file = Path(tmp) / "service.key"
+    key_file.write_bytes(os.urandom(32))
+    key_file.chmod(0o600)
+    os.environ["FUNCLASH_KEY_FILE"] = str(key_file)
+    (data / "profiles.json").write_text(json.dumps({
+        "profiles": [], "mode": "direct", "active": None, "running": False, "webdav": None
+    }))
     with service(data) as (ws, state):
-        assert state["profiles"] == []
+        assert state["profiles"] == [] and state["mode"] == "direct"
+        assert not (data / "profiles.json").exists()
+        assert (data / "profiles.enc").stat().st_mode & 0o077 == 0
+        one = call("panel.pair", "phone")
+        two = call("panel.pair", "tablet")
+        call("panel.pair", "phone", failure=True)
+        devices = call("panel.devices")
+        assert [d["name"] for d in devices] == ["phone", "tablet"]
+        assert one != two and one not in (data / "devices.json").read_text()
+        with connect(bridge, origin=origin) as first, connect(bridge, origin=origin) as other:
+            for peer, secret in [(first, one), (other, two)]:
+                peer.send(json.dumps({"hello": {"protocol": 2, "token": secret}}))
+                assert not json.loads(peer.recv(5))["welcome"]["config"]["owner"]
+                peer.send(json.dumps({"c": "core", "p": {"id": "d", "method": "panel.devices"}}))
+                assert "error" in receive(peer, "id")
+            call("panel.revoke", devices[0]["id"])
+            try:
+                first.recv(5)
+                raise AssertionError("Revoked connection stayed open")
+            except ConnectionClosed:
+                pass
+            other.send(json.dumps({"c": "core", "p": {"id": "a", "method": "panel.getStartTime"}}))
+            assert receive(other, "id") == {"id": "a", "result": None}
+        with connect(bridge, origin=origin) as again:
+            again.send(json.dumps({"hello": {"protocol": 2, "token": one}}))
+            assert json.loads(again.recv(5))["reject"]["reason"] == "badToken"
+        call("panel.setMode", "rule")
+        receive(ws, "service")
         assert call("getProxies") == {"proxies": {}, "all": []}
         call("panel.setRunning", True, failure=True)
         assert state["webDav"] == {"configured": False}
@@ -189,11 +233,15 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         with socket.create_connection(("127.0.0.1", proxy), timeout=3):
             pass
         assert call("panel.backupSubscriptions") == 1
-        shared = {"label": "sample", "url": url}
-        assert json.loads(server.file) == {"version": 1, "subscriptions": [shared]}
+        for secret in (url, dav["password"], dav["passphrase"]):
+            assert secret.encode() not in server.file
+            assert secret.encode() not in (data / "profiles.enc").read_bytes()
+        call("panel.setWebDav", {**dav, "passphrase": "other-incorrect-passphrase"}, failure=True)
+        original = server.file
         server.digest = True
         assert call("panel.backupSubscriptions") == 1
         server.digest = False
+        assert original != server.file
         Subscription.content = b"invalid"
         call("panel.updateSubscription", profile, failure=True)
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
@@ -202,6 +250,7 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         for kind in ("rate", "total"):
             assert all(isinstance(stats[kind][field], int) for field in ("up", "down"))
     with service(data) as (ws, restored):
+        assert call("panel.devices") == devices[1:]
         assert restored["active"] == profile and restored["startedAt"]
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"
         call("panel.setRunning", False)
@@ -237,23 +286,21 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.setRunning", True)
         before = receive(ws, "service")["service"]
         extra = {"label": "more", "url": url + "-2"}
-        server.file = json.dumps({"version": 1, "subscriptions": [
-            extra, {"label": "bad", "url": "file:///invalid"}]}).encode()
+        server.file = backup([extra, {"label": "bad", "url": "file:///invalid"}])
         call("panel.restoreSubscriptions", failure=True)
         failed = receive(ws, "service")["service"]
         assert failed["webDav"]["failed"] and failed["profiles"] == before["profiles"]
-        for invalid in (b"PK", b'{"version":2,"subscriptions":[]}', b"x" * (2**21 + 1)):
+        for invalid in (bytes([original[0] ^ 1]) + original[1:], b"PK", b'{"version":2,"subscriptions":[]}', b"x" * (2**21 + 1)):
             server.file = invalid
             call("panel.restoreSubscriptions", failure=True)
-        server.file = json.dumps({"version": 1, "subscriptions": [extra, extra]}).encode()
+        server.file = backup([extra, extra])
         assert call("panel.restoreSubscriptions") == 1
         merged = receive(ws, "service")["service"]
         assert merged["profiles"][0] == before["profiles"][0] and len(merged["profiles"]) == 2
         assert merged["startedAt"] == before["startedAt"] and merged["mode"] == "global"
         assert not merged["webDav"]["failed"] and merged["active"] == active
         call("panel.setWebDavAuto", True)
-        server.file = json.dumps({"version": 1, "subscriptions": [
-            {"label": "auto", "url": url + "-3"}]}).encode()
+        server.file = backup([{"label": "auto", "url": url + "-3"}])
     with service(second) as (ws, state):
         if len(state["profiles"]) == 2:
             state = receive(ws, "service")["service"]
@@ -261,6 +308,15 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         assert state["active"] == active and state["startedAt"]
         call("panel.setWebDav")
         assert receive(ws, "service")["service"]["webDav"] == {"configured": False}
-        assert dav["password"] not in (second / "profiles.json").read_text()
+        assert dav["password"].encode() not in (second / "profiles.enc").read_bytes()
         call("panel.restoreSubscriptions", failure=True)
+    encrypted = (second / "profiles.enc").read_bytes()
+    for permissions in (0o644, 0o600):
+        key_file.write_bytes(os.urandom(32))
+        key_file.chmod(permissions)
+        failed = subprocess.run([sys.argv[1], "api"], timeout=5, capture_output=True,
+                                env=dict(os.environ, FUNCLASH_DATA=str(second)))
+        assert failed.returncode != 0
+        assert (second / "profiles.enc").read_bytes() == encrypted
+        assert dav["password"].encode() not in failed.stderr
     server.shutdown()

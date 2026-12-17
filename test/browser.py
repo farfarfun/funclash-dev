@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as playwright:
     env = dict(os.environ, FUNCLASH_DATA=home, FUNCLASH_LISTEN="127.0.0.1:8818")
     process = subprocess.Popen(["./funclash-cli", "serve"], cwd="bundle", env=env)
     try:
-        token_path = Path(home, "panel.token")
+        token_path = Path(home, "owner.token")
         for _ in range(100):
             assert process.poll() is None
             if token_path.exists():

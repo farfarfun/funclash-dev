@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "funclash-android"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "funclash-api",
@@ -1677,14 +1677,16 @@ dependencies = [
 
 [[package]]
 name = "funclash-api"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
  "funclash-service",
  "rand 0.9.5",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "subtle",
  "tempfile",
  "tokio",
@@ -1693,7 +1695,7 @@ dependencies = [
 
 [[package]]
 name = "funclash-cli"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "funclash-api",
@@ -1706,13 +1708,15 @@ dependencies = [
 
 [[package]]
 name = "funclash-service"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "digest_auth",
  "funroute",
  "http",
+ "rand 0.9.5",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "tempfile",
@@ -1722,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "funroute"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "aes 0.9.4",
  "age",

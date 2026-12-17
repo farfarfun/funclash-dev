@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['feature/**']
-    paths: ['Cargo.toml', '.github/workflows/prepare.yaml']
+    paths: [".github/workflows/prepare.yaml"]
 permissions:
   contents: read
 jobs:

@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   service:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' || github.ref_name == 'master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,6 +1,6 @@
 [workspace]
 members = ["apps/funclash-api", "apps/funclash-api/service", "apps/funclash-cli"]
-exclude = ["apps/funroute", "apps/funclash/core"]
+exclude = ["apps/funroute", "apps/funclash"]
 resolver = "3"
 
 [workspace.package]

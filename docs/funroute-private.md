@@ -28,6 +28,8 @@ python3 tools/assemble.py macos "$PRODUCT_RUN"
 python3 tools/assemble.py android "$PRODUCT_RUN"
 ```
 
+组装工作流统一调用 `python3 apps/funclash/products.py build <平台> <类型> <架构>`。仅在 Actions 上执行。例如 `build macos full arm64`、`build android controller arm64`、`build linux lite x64` 和 `build web panel any`。相同脚本的 `list` 列出组合和预留枚举，`files` 提供核验清单，`table` 提供 Release 和首页的下载表。Mac 产物包含经过校验和只读挂载检查的 DMG 以及 ZIP。
+
 4. 确认所有任务成功，更新 `docs/release-版本号.md`，将相同版本的标签分别推到五个子仓库的固定提交和主仓库。内核仅打标签，不发布独立产物。使用以下命令核对各端产物并汇总文件，工作区只生成 Actions 产物。
 
 ```bash
@@ -40,7 +42,7 @@ python3 tools/assemble.py release "$PRODUCT_RUN" --linux "$LINUX_RUN" --macos "$
 python3 tools/assemble.py publish "$COLLECT_RUN"
 ```
 
-6. 核对[下载页](https://github.com/farfarfun/funclash/releases/latest)文件和摘要。清理三端调度和发布用的临时 URL 密钥。Android 长期签名材料留在组装仓库的签名任务中。
+6. 执行 `python3 tools/downloads.py` 对照 GitHub 最新正式版的实际下载链接、文件摘要和发布说明。成功后将更新的产品首页提交到 `funclash` 并更新工作区指针。已发布标签保持原提交。清理三端调度和发布用的临时 URL 密钥。Android 长期签名材料留在组装仓库的签名任务中。
 
 ## 私有边界
 

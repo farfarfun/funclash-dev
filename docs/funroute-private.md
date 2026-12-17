@@ -28,13 +28,19 @@ python3 tools/assemble.py macos "$PRODUCT_RUN"
 python3 tools/assemble.py android "$PRODUCT_RUN"
 ```
 
-4. 确认所有任务成功，更新 `docs/release-版本号.md`，将相同版本的标签分别推到五个子仓库的固定提交和主仓库。内核仅打标签，不发布独立产物。使用以下命令启动统一发布。
+4. 确认所有任务成功，更新 `docs/release-版本号.md`，将相同版本的标签分别推到五个子仓库的固定提交和主仓库。内核仅打标签，不发布独立产物。使用以下命令核对各端产物并汇总文件，工作区只生成 Actions 产物。
 
 ```bash
 python3 tools/assemble.py release "$PRODUCT_RUN" --linux "$LINUX_RUN" --macos "$MACOS_RUN" --android "$ANDROID_RUN"
 ```
 
-5. 核对发布页文件和摘要。清理三端调度用的临时 URL 密钥。Android 长期签名材料留在组装仓库的签名任务中。
+5. 将上一步成功的工作区校验任务编号传给发布命令。只有 [funclash 的发布任务](https://github.com/farfarfun/funclash/blob/master/.github/workflows/publish.yaml) 创建对外 Release。它核对工作区标签、组装提交、文件清单和每个文件的 SHA-256。
+
+```bash
+python3 tools/assemble.py publish "$COLLECT_RUN"
+```
+
+6. 核对[下载页](https://github.com/farfarfun/funclash/releases/latest)文件和摘要。清理三端调度和发布用的临时 URL 密钥。Android 长期签名材料留在组装仓库的签名任务中。
 
 ## 私有边界
 

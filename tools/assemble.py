@@ -46,13 +46,25 @@ def share(repo, secret, product, source="funroute"):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["linux", "macos", "android", "release"])
+parser.add_argument("target", choices=["linux", "macos", "android", "release", "publish"])
 parser.add_argument("run", type=int)
 parser.add_argument("--panel", type=int)
 parser.add_argument("--linux", type=int)
 parser.add_argument("--macos", type=int)
 parser.add_argument("--android", type=int)
 args = parser.parse_args()
+if args.target == "publish":
+    repo = "farfarfun/funclash"
+    source = f"funclash-dev/actions/runs/{args.run}"
+    collected = api(source)
+    if collected["path"] != ".github/workflows/release.yaml" or collected["conclusion"] != "success":
+        raise SystemExit("Expected a successful release collection run")
+    bundle = next(a for a in api(source + "/artifacts")["artifacts"] if a["name"] == "release-files")
+    digest = share(repo, "FUNCLASH_RELEASE_URL", bundle, "funclash-dev")
+    subprocess.run(["gh", "workflow", "run", "publish.yaml", "-R", repo, "--ref", "master",
+                    "-f", f"run={args.run}", "-f", f"sha256={digest}"], check=True)
+    raise SystemExit(0)
+
 run = api(f"funroute/actions/runs/{args.run}")
 workspace = run["display_title"].split()[-1]
 if (run["path"] != ".github/workflows/products.yml" or run["event"] != "workflow_dispatch"

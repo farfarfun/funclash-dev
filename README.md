@@ -2,7 +2,7 @@
 
 用一套 Flutter 界面管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
 
-[下载发布版本](https://github.com/farfarfun/funclash-dev/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载发布版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
 
 新版从新的数据目录开始，请重新导入订阅地址。
 
@@ -100,6 +100,6 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
 - 私有产品任务只构建所选工作区需要的 CLI 与 Android 宿主。FunRoute 标签不触发独立编译和发布。
 - [Linux](.github/workflows/linux.yaml)、[Mac](.github/workflows/native.yaml) 和 [Android](apps/funclash/.github/workflows/android.yaml) 组装任务校验二进制摘要。Android 在独立任务中签名并比对证书指纹，Mac 使用临时签名。
-- [统一发布](.github/workflows/release.yaml) 核对标签、源码版本、交付清单和 SHA-256。[发布步骤及源码边界](docs/funroute-private.md) 说明如何准备每个任务。
+- [工作区校验](.github/workflows/release.yaml) 核对标签、源码版本、交付清单和 SHA-256。正式下载统一由 [funclash](https://github.com/farfarfun/funclash/releases/latest) 发布。[发布步骤及源码边界](docs/funroute-private.md) 说明如何准备每个任务。
 
 工作区、前端、组装、API 和 CLI 的自有代码采用 MIT。旧版继续适用原许可，第三方组件按各自许可分发。

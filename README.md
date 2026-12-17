@@ -4,15 +4,13 @@
 
 [下载发布版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
 
-从 2.0 升级会加密本地订阅，需重新授权控制端并配置 WebDAV。更早版本请重新导入订阅地址。
-
 ## 当前架构
 
 `funclash-dev` 通过 `apps/` 下的五个 Git 子模块锁定源码。前端、宿主和代理内核有各自的入口，产品组装只选择需要的组件。
 
 | 仓库 | 职责 | 主要入口 |
 | --- | --- | --- |
-| [funclash-client](apps/funclash-client) | Flutter 一体版界面、独立控制端、设备会话和批量操作 | `lib/views/`、`lib/remote/`、`lib/core/`、`controller/` |
+| [funclash-client](apps/funclash-client) | Flutter 应用和网页、设备会话及批量操作 | `lib/views/`、`lib/remote/`、`lib/core/` |
 | [funclash](apps/funclash) | 产品组装、平台配置及 Android 授权接线 | `native.sh`、`linux.sh`、`macos/`、`android/` |
 | [funclash-cli](apps/funclash-cli) | Linux 服务入口、桌面子进程、局域网 HTTPS 与证书 | `src/main.rs`、`src/lan.rs` |
 | [funclash-api](apps/funclash-api) | WebSocket 鉴权、命令和事件、可选静态资源、订阅和 WebDAV、Android VPN 宿主 | `src/lib.rs`、`service/`、`android/` |
@@ -23,8 +21,8 @@ flowchart TB
     UI["funclash-client · Flutter"] --> Mac["Mac · 托管 CLI"]
     UI --> Android["Android · VPN 服务"]
     UI -->|HTTPS / WSS| LAN["Mac 或 Linux · CLI 局域网入口"]
-    Controller["独立控制端 · 1.2.0 界面"] -->|协议 v2 /bridge| LAN
-    Browser["浏览器"] -->|加载可选 Web 面板| LAN
+    Browser["浏览器"] -->|加载 Flutter Web 面板| LAN
+    Browser -->|协议 v2 /bridge| API
     Mac --> API["funclash-api · 每台主机独立运行"]
     Android --> API
     LAN --> API
@@ -35,13 +33,13 @@ flowchart TB
 
 每台主机独立保存配置和运行状态。管理端通过协议 v2 的 `/bridge` 与各服务直接建立会话，传递管理命令、状态和流量统计。代理流量由目标主机转发。断开管理连接后，独立服务继续运行。桌面托管的 CLI 随应用退出。
 
-### 基于 1.2.0 的独立控制端
+### 一套 Flutter 客户端
 
-[`funclash-client/controller`](https://github.com/farfarfun/funclash-client/tree/master/controller) 沿用 1.2.0 的 Flutter 界面，源自 [FlClash](https://github.com/concord-net/FlClash)。当前控制端采用 [MIT 许可](https://github.com/farfarfun/funclash-client/blob/master/controller/LICENSE)，通过公开协议连接单独安装的主机，无需访问 FunRoute 源码。
+Mac、Android 和 Web 共用 [`lib/main.dart`](https://github.com/farfarfun/funclash-client/blob/master/lib/main.dart) 入口。每台主机有独立的 WebSocket 会话、授权和订阅状态。设备列表由应用管理，退出「设备管理」页面后连接保持在线。选择主机并打开「仪表盘」即可查看它的节点、连接、请求和 DNS 查询。
 
-正式版的 Flutter 应用和 Web 面板都从 `funclash-client/lib/main.dart` 构建。Mac 和 Android 的 `Controller` 版通过 `FUNCLASH_LOCAL=false` 关闭本机托管。`controller/lib/main.dart` 是独立 Web 预览入口，额外连接的主机在退出「远程面板」页面时断开。
-
-[独立工作流](https://github.com/farfarfun/funclash-client/actions/workflows/controller.yaml) 生成 `controller-web` 预览包，内含许可证和对应源码。解压到单独的空目录，设置服务端环境变量 `FUNCLASH_WEB` 指向该目录，重启 CLI 后用主机提供的管理链接打开。请将服务数据目录留在网页目录之外。跨主机访问时，目标主机须允许面板来源。
+- Mac 的 Full 和 Lite 版在启动时托管 CLI。Full 内置网页，Lite 可以单独安装网页。
+- Android Full 版在选择「本机服务」并授权后启动 VPN 宿主。管理其他主机时无需 VPN 授权。
+- 原生 Controller 版设置 `FUNCLASH_LOCAL=false`，仅管理远程设备。浏览器从管理链接连接主机，当前标签页内刷新可继续使用。
 
 ## 产品组合
 
@@ -53,7 +51,7 @@ flowchart TB
 
 启动一体版后，桌面端通过私有管道启动随包的 CLI 并连接回环管理端口。在「本机服务」导入订阅、选择节点并启动。将需要代理的应用或 macOS 网络设置中的 HTTP 或 SOCKS5 代理指向 `127.0.0.1:7890`。应用不会自动改写系统网络设置。
 
-需要其他设备管理时，打开局域网管理并选择一个内网 IPv4 地址。为每个控制端创建独立链接，复制后用浏览器打开或在 Android 端添加。主动关闭共享将断开共享连接并撤销全部控制端的授权，本机代理继续运行。精简版可通过 HTTPS API 接受原生客户端管理。需要网页时，将同版本面板解压到应用支持目录的 `web/` 下，确保存在 `web/index.html`，再重启应用。无需修改已签名的应用包。
+需要其他设备管理时，在「工具 → 设备管理」中选择本机服务，打开局域网管理并选择一个内网 IPv4 地址。为每个控制端创建独立链接，复制后用浏览器打开或在 Android 端添加。主动关闭共享将断开共享连接并撤销全部控制端的授权，本机代理继续运行。精简版可通过 HTTPS API 接受原生客户端管理。需要网页时，将同版本面板解压到应用支持目录的 `web/` 下，确保存在 `web/index.html`，再重启应用。无需修改已签名的应用包。
 
 需要切换系统 HTTP 和 HTTPS 代理时，可以在启动本机代理后使用可选工具。服务名换成实际网络服务名，关闭本机代理前执行 `off`。若进程意外退出，也可以手动执行 `off`。已有代理或 PAC 启用时工具拒绝覆盖，恢复时若发现设置被其他程序改动会停止，保留 `~/.config/funclash/mac-proxy.plist` 供核对。
 
@@ -80,7 +78,7 @@ flowchart TB
 
 选择「本机服务」并同意系统 VPN 授权。导入订阅后启动代理，系统服务通过 JNI 将隧道文件描述符交给 FunRoute。管理应用自身绕过 VPN，避免出站流量再次进入隧道。
 
-点「连接设备」，依次添加 Mac 和 Linux 的专属管理链接。远程操作无需开启本机 VPN。每台设备有独立的会话、节点、流量和操作结果。勾选多台设备可确认后批量启停、配置 WebDAV 或添加共享订阅。Android 和 Mac 用系统安全存储保存链接。移除设备只删除当前控制端的记录。网络断开后按 1、2、4、8、16、32 秒间隔重连，之后每 32 秒重试。令牌被拒绝或指纹变更时停止自动重连，核对身份后重新添加。
+在「设备管理」点加号，依次添加 Mac 和 Linux 的专属管理链接。远程操作无需开启本机 VPN。每台设备有独立的会话、节点、流量和操作结果。勾选多台设备可确认后批量启停、配置 WebDAV 或添加共享订阅。Android 和 Mac 用系统安全存储保存链接。移除设备只删除当前控制端的记录。网络断开后按 1、2、4、8、16、32 秒间隔重连，之后每 32 秒重试。令牌被拒绝或指纹变更时停止自动重连，核对身份后重新添加。
 
 ### 访问安全
 
@@ -93,9 +91,7 @@ flowchart TB
 3. 在其他设备上选择「从 WebDAV 添加」，按地址去重。新增项全部下载和校验成功后才写入该设备。首次添加选中第一项，代理保持停止。已有订阅、节点、模式和启停状态保留。
 4. 可选的自动拉取默认关闭。开启后启动时和每 15 分钟检查一次。远端删除不会删除本机订阅，只在本机删除的条目可能被重新添加。
 
-本机订阅、节点和 WebDAV 凭据使用 ChaCha20-Poly1305 加密到 `profiles.enc`。Mac 和 Android 将密钥写入系统安全存储。服务器可通过 `FUNCLASH_KEY_FILE` 指定独立的 32 字节二进制密钥文件，权限为 0600，必须位于数据与网页目录之外。未指定时在 `~/.config/funclash/keys/` 按数据目录绝对路径生成。迁移服务器时需单独备份并指定原密钥。
-
-2.0 本地明文文件加密成功后会删除，WebDAV 需重新配置。请先验证加密清单可以恢复，再自行删除旧的云端明文 `subscriptions-v1.json`。服务器目录仍含管理凭据及 TLS 私钥，请限制访问。新版不读取历史 ZIP 或旧数据库。
+本机订阅、节点和 WebDAV 凭据使用 ChaCha20-Poly1305 加密到 `profiles.enc`。Mac 和 Android 将密钥写入系统安全存储。服务器可通过 `FUNCLASH_KEY_FILE` 指定独立的 32 字节二进制密钥文件，权限为 0600，必须位于数据与网页目录之外。未指定时在 `~/.config/funclash/keys/` 按数据目录绝对路径生成。请单独备份密钥，并限制对管理凭据和 TLS 私钥的访问。
 
 ## 联合开发与发布
 
@@ -114,4 +110,4 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Linux](.github/workflows/linux.yaml)、[Mac](.github/workflows/native.yaml) 和 [Android](apps/funclash/.github/workflows/android.yaml) 组装任务校验二进制摘要。Android 在独立任务中签名并比对证书指纹，Mac 使用临时签名。
 - [工作区校验](.github/workflows/release.yaml) 核对标签、源码版本、交付清单和 SHA-256。正式下载统一由 [funclash](https://github.com/farfarfun/funclash/releases/latest) 发布。[发布步骤及源码边界](docs/funroute-private.md) 说明如何准备每个任务。
 
-工作区、组装、API、CLI、一体版 Flutter 客户端和独立控制端采用 MIT 许可。FunRoute 保持私有。旧版本和第三方组件沿用各自的许可。
+工作区、组装、API、CLI 和 [Flutter 客户端](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funclash/l10n/l10n.dart';
@@ -23,13 +25,24 @@ void main() {
       PackageInfo.setMockInitialValues(
         appName: 'FunClash',
         packageName: 'com.farfarfun.funclash',
-        version: '2.3.0',
+        version: '2.4.0',
         buildNumber: '1',
         buildSignature: '',
       );
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: const [AppLocalizations.delegate],
+          locale: const Locale('zh', 'CN'),
+          theme: ThemeData.dark(),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.2),
+            ),
+            child: child!,
+          ),
           supportedLocales: AppLocalizations.delegate.supportedLocales,
           home: Builder(
             builder: (context) => TextButton(
@@ -53,7 +66,25 @@ void main() {
         expect(devices.embedded, isTrue);
         firstDirectory ??= devices;
         expect(devices, same(firstDirectory));
-        await tester.tap(find.byTooltip('Close').first);
+        final panel = tester.element(find.byType(RemotePanelView));
+        expect(Localizations.localeOf(panel), const Locale('zh', 'CN'));
+        expect(Theme.of(panel).brightness, Brightness.dark);
+        expect(MediaQuery.textScalerOf(panel).scale(10), closeTo(12, 0.01));
+        expect(find.text(AppLocalizations.of(panel).hostAdd), findsWidgets);
+        final inner = Navigator.of(panel);
+        final outer = Navigator.of(panel, rootNavigator: true);
+        expect(inner, isNot(same(outer)));
+        unawaited(
+          inner.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const Text('Detail')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Detail'), findsNothing);
+        expect(find.byType(RemotePanelView), findsOneWidget);
+        await tester.tap(find.byTooltip(AppLocalizations.of(panel).close).first);
         await tester.pumpAndSettle();
         expect(find.text('Open'), findsOneWidget);
       }

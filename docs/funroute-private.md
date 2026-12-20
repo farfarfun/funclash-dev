@@ -49,3 +49,16 @@ python3 tools/assemble.py publish "$COLLECT_RUN"
 原生界面检查无需访问 FunRoute。打包时，调度脚本在本机向 GitHub 请求工作区固定提交的短期只读归档链接，通过 `FUNROUTE_SOURCE_URL` 传入任务，调度后删除该临时密钥。排队导致链接过期时重新调度。只有两个公开仓库的 master 提交与审核版本一致时才会拉取源码。请串行调度需要临时链接的任务。
 
 公开任务的临时运行器能读取私有源码。只运行已审核的工作流及依赖，不上传源码、编译缓存或原始编译日志。Actions 日志和上传的二进制产物可公开查看。文件名检查无法排除全部敏感内容，二进制也可以被逆向分析。
+
+## 桌面签名演练
+
+在 [funclash 的 Actions Secrets](https://github.com/farfarfun/funclash/settings/secrets/actions) 管理两组独立凭据。证书字段保存包含私钥的 PKCS#12 文件的单行 Base64，密码字段保存对应的原始密码。Android 密钥保持独立。
+
+| 平台 | 证书 | 密码 |
+| --- | --- | --- |
+| Windows | WINDOWS_SIGNING_P12 | WINDOWS_SIGNING_PASSWORD |
+| macOS | MACOS_SIGNING_P12 | MACOS_SIGNING_PASSWORD |
+
+替换同名 Secret 后手动运行 [Verify desktop signing](https://github.com/farfarfun/funclash/actions/workflows/desktop-signing.yaml)。任务核对最新正式包的 SHA-256，在临时副本上为 Windows 三个可执行文件和 macOS 两种架构的应用签名并比对证书。任务不上传签名副本，不修改正式下载。测试证书于 2027-12-20 UTC 到期，不受系统默认信任。
+
+正式交付还需可信时间戳、Apple Developer ID 和公证权限。硬件密钥或云签名服务无法导出 P12 时需要单独对接供应商。不要在 Issue、日志或仓库里放证书私钥或密码。

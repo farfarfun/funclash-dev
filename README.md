@@ -20,6 +20,8 @@
 | v3.0.12 | [#10 减少原生界面与控制端重复维护](https://github.com/farfarfun/funclash-dev/issues/10) |
 | v3.0.13 | [#11 大幅优化原生应用与远程面板的界面和交互](https://github.com/farfarfun/funclash-dev/issues/11) |
 
+[两端共享组件与同步维护目录](docs/shared-ui.md)
+
 ## 原生主线的构建与下载
 
 主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。

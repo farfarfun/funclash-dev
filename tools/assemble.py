@@ -46,11 +46,8 @@ def share(repo, secret, product, source="funroute"):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["linux", "macos", "android", "release", "publish"])
+parser.add_argument("target", choices=["android", "release", "publish"])
 parser.add_argument("run", type=int)
-parser.add_argument("--panel", type=int)
-parser.add_argument("--linux", type=int)
-parser.add_argument("--macos", type=int)
 parser.add_argument("--android", type=int)
 args = parser.parse_args()
 if args.target == "publish":
@@ -67,58 +64,43 @@ if args.target == "publish":
 
 run = api(f"funroute/actions/runs/{args.run}")
 workspace = run["display_title"].split()[-1]
-if (run["path"] != ".github/workflows/products.yml" or run["event"] != "workflow_dispatch"
-        or run["head_branch"] != "master" or not re.fullmatch("[0-9a-f]{40}", workspace)):
-    raise SystemExit("Unexpected private build")
+if (run["path"] != ".github/workflows/native-preview.yml" or run["event"] != "workflow_dispatch"
+        or run["head_branch"] != "master" or run["conclusion"] != "success"
+        or run["display_title"] != f"Native release · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
+    raise SystemExit("Expected a successful native release build")
 if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
     raise SystemExit("Engine revision differs")
-for name in ["Cargo.toml", "Cargo.lock", "apps/funroute", "apps/funclash-api", "apps/funclash-cli"]:
-    if output("git", "rev-parse", f"{workspace}:{name}") != output("git", "rev-parse", f"HEAD:{name}"):
-        raise SystemExit("Private build differs at " + name)
+subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
+                "Cargo.lock", "tools/native", "tools/native_client.py"], check=True)
 artifacts = {a["name"]: a for a in api(f"funroute/actions/runs/{args.run}/artifacts")["artifacts"]}
 repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
-workflow = "native" if args.target == "macos" else args.target
-head = output("git", "rev-parse", "HEAD")
-if api("funclash-dev/commits/master")["sha"] != head:
+if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):
     raise SystemExit("Push the pinned workspace first")
-if args.target == "android" and api("funclash/commits/master")["sha"] != output("git", "rev-parse", "HEAD:apps/funclash"):
+assembly = output("git", "rev-parse", "HEAD:apps/funclash")
+if api("funclash/commits/master")["sha"] != assembly:
     raise SystemExit("Assembly revision differs")
-fields = {}
+fields = {"workspace": workspace}
 ref = "master"
-if args.target == "release":
-    if not (args.android and args.linux and args.macos):
-        parser.error("release requires --android, --linux and --macos")
-    if run["conclusion"] != "success":
-        raise SystemExit("Private product build failed")
+if args.target == "android":
+    fields["sha256"] = share(repo, "FUNCLASH_ANDROID_URL", artifacts["native-android"])
+else:
+    if not args.android:
+        parser.error("release requires --android")
     with open("Cargo.toml", "rb") as manifest:
         ref = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
     if api(f"funroute/commits/{ref}")["sha"] != run["head_sha"]:
         raise SystemExit("Private product tag mismatch")
-    if api(f"funclash-dev/commits/{ref}")["sha"] != head:
+    if api(f"funclash-dev/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD"):
         raise SystemExit("Workspace tag mismatch")
     signed = api(f"funclash/actions/runs/{args.android}")
     if (signed["path"] != ".github/workflows/android.yaml" or signed["conclusion"] != "success"
-            or signed["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash")):
+            or signed["head_sha"] != assembly or signed["display_title"] != f"Android native · {workspace}"):
         raise SystemExit("Unexpected Android signing run")
-    android_head = signed["display_title"].split()[-1]
-    if not re.fullmatch("[0-9a-f]{40}", android_head):
-        raise SystemExit("Unexpected Android workspace")
-    subprocess.run(["git", "diff", "--exit-code", android_head, "HEAD", "--", "apps", "Cargo.toml", "Cargo.lock"], check=True)
     files = api(f"funclash/actions/runs/{args.android}/artifacts")["artifacts"]
     apk = next(item for item in files if item["name"] == "android-signed")
-    fields.update(linux=args.linux, macos=args.macos)
+    fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", artifacts["native-desktop"])
     fields["android"] = share(repo, "FUNCLASH_SIGNED_URL", apk, "funclash")
-elif args.target == "linux":
-    if not args.panel:
-        parser.error("--panel is required for Linux")
-    fields["panel"] = args.panel
-    for arch in ["x64", "arm64"]:
-        fields[arch] = share(repo, f"FUNCLASH_LINUX_{arch.upper()}_URL", artifacts["linux-" + arch])
-else:
-    if args.target == "android":
-        fields["workspace"] = head
-    fields["sha256"] = share(repo, f"FUNCLASH_{args.target.upper()}_URL", artifacts[args.target + "-arm64"])
-command = ["gh", "workflow", "run", workflow + ".yaml", "-R", repo, "--ref", ref]
+command = ["gh", "workflow", "run", args.target + ".yaml", "-R", repo, "--ref", ref]
 for field, value in fields.items():
     command.extend(["-f", f"{field}={value}"])
 subprocess.run(command, check=True)

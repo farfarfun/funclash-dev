@@ -460,3 +460,15 @@
 -    );
 -  }
 -}
+--- a/tool/build_panel.dart
++++ b/tool/build_panel.dart
+@@ -46,6 +46,9 @@
+   await encoder.zipDirectory(
+     root,
+     filename: outputPath,
++    filter: (entry, _) => entry is Directory
++        ? ZipFileOperation.skip
++        : ZipFileOperation.include,
+     level: DeflateLevel.bestCompression,
+   );
+ }

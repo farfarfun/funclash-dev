@@ -7,12 +7,12 @@ This file is the entry point for AI coding agents working in the `funclash-dev` 
 
 Development happens from this root (`funclash-dev`), which orchestrates the repositories as Git submodules:
 
-- The v3 mainline uses the original 1.2.0 native UI and platform services with the multi-device controller under Tools → Remote Panel. Keep new work on this path. Edit `tools/native/`, `tools/native_client.py` and the shared modules, never the generated `.run/native/`. Run checks and packaging in [GitHub Actions](README.md#原生主线的构建与下载). Start at v3.0.0 and increment the patch version for each subsequent release.
-- `apps/funclash-client/`: Flutter application and Web panel sharing `lib/main.dart`. Flutter paths such as `lib/`, `test/`, and `web/` are relative to this repository. Actions runs `intl_utils:generate` and `build_runner build` before analysis, tests and packaging.
-- `apps/funclash/`: product assembly, platform settings and Android permission adapter.
+- The integrated v3.0.2 client is the baseline. Edit the native sources in `apps/funclash-client/` directly. The application hosts the multi-device controller under Tools → Remote Panel. Use [GitHub Actions](README.md#原生主线的构建与下载) for generation, tests and packaging. Increment the patch version for each release.
+- `apps/funclash-client/`: Native Flutter app, built-in Web panel, platform projects, Rust host and helpers. Flutter paths such as `lib/`, `test/` and `web/` are relative to this repository. The embedded controller is a separate Flutter package in `controller/`. Run generation in both packages, controller first.
+- `apps/funclash/`: product catalog, Android signing and GitHub Releases.
 - `apps/funclash-api/`: Rust API, service state and Android VPN/JNI hosting. `apps/funclash-cli/` owns desktop and Linux process entry points and LAN sharing.
 - `apps/funroute/`: the engine pinned by the parent workspace. See `HOST_API.md` for the embedding contract.
-- `apps/funclash-client/lib/remote/device.dart` owns the device directory and independent sessions. The [workspace guide](README.md) and [Actions workflow](.github/workflows/build.yaml) document the current layout and build steps.
+- `apps/funclash-client/controller/lib/remote/device.dart` owns the device directory and independent sessions. The [workspace guide](README.md) and [native workflow](apps/funclash-client/.github/workflows/native-build.yaml) document the current layout and build steps.
 
 ## Start Here
 

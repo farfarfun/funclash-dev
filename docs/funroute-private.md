@@ -5,18 +5,18 @@
 | 模块 | 职责与许可 |
 | --- | --- |
 | funclash-dev | MIT 联合工作区、依赖锁、测试与 GitHub Actions |
-| funclash-client | MIT Flutter 客户端、Web 面板和多设备会话 |
-| funclash | MIT 组装脚本、平台配置和宿主接线 |
+| funclash-client | GPLv3 原生工程及 MIT 多设备模块 |
+| funclash | MIT 产品清单、Android 签名和发布脚本 |
 | funclash-api、funclash-cli | MIT 服务接口、主机状态管理与命令行入口 |
 | funroute | 私有代理内核，公开工作区仅记录提交指针 |
 
-原生工程附带 [GPLv3](https://github.com/farfarfun/funclash/blob/bbf44d083b8ea84e4e4a066d8767220cfee9415c/LICENSE)，分发时需核对对应源码的提供范围。原生客户端保留 1.2.0 的本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[客户端版权和许可声明](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)。第三方代码、字体和图标遵循各自的许可。
+原生工程附带 [GPLv3](../apps/funclash-client/COPYING)，分发时需核对对应源码的提供范围。原生客户端使用本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[控制端版权和许可声明](../apps/funclash-client/controller/LICENSE)。第三方代码、字体和图标遵循各自的许可。
 
 ## 产品构建与发布
 
 维护者使用已登录的 GitHub CLI 和 Python 3.11 以上版本调度。调度脚本仅传递任务参数和临时下载授权。编译、下载二进制、打包与签名均在 Actions 上完成。
 
-1. 对齐根工作区、内核和 Flutter 版本，依次推送子模块与主工作区。审核根工作区的依赖、锁文件、构建脚本与测试。推送主分支后记录通过的 Flutter 面板任务编号。
+1. 对齐根工作区、内核和 Flutter 版本，依次推送子模块与主工作区。审核根工作区的依赖、锁文件、构建脚本与测试。依赖变化时，运行 `python3 tools/assemble.py build --platform locks`，从 `native-locks` 产物取回原生 `pubspec.lock` 和 `core/Cargo.lock`，核对后提交并更新工作区指针。常规打包严格使用已提交的依赖锁。
 2. 从工作区调度公开仓库 `funclash-client` 的原生构建。确认测试、八个原生目标和汇总任务都成功，将任务编号记为 `PRODUCT_RUN`。只有 `release` 模式能进入签名和发布流程。
 
 ```bash

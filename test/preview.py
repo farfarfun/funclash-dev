@@ -16,10 +16,11 @@ def frame(message):
         now = int(time.time() * 1000)
         profiles = [{"label": label, "id": str(i), "updated": now - i * 600000}
                     for i, label in enumerate(["Home nodes", "Backup nodes", "Streaming", "Lab rules", "Office"])]
+        profiles[0]["hasProviders"] = True
         profiles[0]["settings"] = {"airportUrl": "https://example.org", "intervalMinutes": 120, "autoUpdate": True}
         profiles[0]["quota"] = {"download": 190*2**30, "total": 2**40, "expire": int(now/1000) + 864000}
-        service = {"profiles": profiles, "active": "0", "mode": "rule", "startedAt": now-7505000,
-                   "webDav": {"configured": False}}
+        service = {"supportsProviders": True, "profiles": profiles, "active": "0", "mode": "rule", "startedAt": now-7505000,
+                   "supportsAddedRules": True, "supportsDnsOverrides": True, "webDav": {"configured": False}}
         yield (json.dumps({"welcome": {"protocol": 2, "config": {"service": service}}}))
     elif "watchTraffic" in data["p"]:
         for i in range(60):
@@ -32,7 +33,13 @@ def frame(message):
                                               "Los Angeles", "New York", "London", "Frankfurt"] for i in range(1,4)]
         proxies = {name: {"name":name, "type":"Trojan"} for name in names}
         proxies["Proxy"] = {"name":"Proxy", "type":"Selector", "now": names[0], "all": names}
-        result = {"getProxies": {"proxies":proxies, "all":list(proxies)}, "panel.activity": [],
+        proxies["Backup"] = {"name":"Backup", "type":"Selector", "now": names[1], "all": names}
+        result = {"getProxies": {"proxies":proxies, "all":["Proxy", "Backup"]}, "panel.activity": [],
+                  "panel.getProviders": [
+                      {"name":"Office","type":"Proxy","count":30,"updated":1700000000000},
+                      {"name":"Work","type":"Rule","count":2800,"updated":1700000000001}],
+                  "panel.getAddedRules": {"revision":7, "rules":["DOMAIN,work.example,MATCH","DOMAIN,site.example,DIRECT"]},
+                  "panel.getDnsOverrides": {"revision":4, "dns":{"ipv6":True, "nameserver":["1.1.1.1"]}},
                   "panel.delays": {name: 56 + i*13 for i,name in enumerate(names)}}.get(call["method"], True)
         yield (json.dumps({"c":"core","p":{"id":call["id"],"result":result}}))
 
@@ -68,6 +75,9 @@ with sync_playwright() as playwright:
     for dark, width, height in [(False,1280,800),(True,390,844)]:
         page=browser.new_page(viewport={"width":width,"height":height},color_scheme="dark" if dark else "light",locale="en-US")
         errors=[]
+        requests = []
+        page.on("websocket", lambda socket: socket.on(
+            "framesent", lambda msg: requests.append(json.loads(msg).get("p", {}))))
         print("Testing", width, height)
         page.on("pageerror", lambda error:(print(error.stack or str(error)), errors.append(str(error))))
         page.on("console",lambda msg: print(msg.type, msg.text[:1200]))
@@ -83,6 +93,23 @@ with sync_playwright() as playwright:
                 page.wait_for_timeout(500)
             page.screenshot(path=output/f"{width}-{name}.png")
         if not dark:
+            page.mouse.click(120, 123)
+            page.wait_for_timeout(600)
+            page.mouse.click(1240, 32)
+            page.wait_for_timeout(450)
+            page.mouse.click(1156, 98)
+            page.wait_for_timeout(800)
+            page.screenshot(path=output/"providers.png")
+            page.mouse.click(920, 157)
+            page.wait_for_timeout(600)
+            page.mouse.click(1240, 32)
+            page.wait_for_timeout(800)
+            updates = [r["arguments"] for r in requests if r.get("method") == "panel.updateProvider"]
+            proxy = {"profileId":"0","name":"Office","type":"Proxy","updated":1700000000000}
+            rule = {"profileId":"0","name":"Work","type":"Rule","updated":1700000000001}
+            assert updates == [proxy, proxy, rule], updates
+            page.mouse.click(802, 32)
+            page.wait_for_timeout(600)
             page.mouse.click(120, 168)
             page.wait_for_timeout(800)
             page.mouse.click(350, 112, button="right")
@@ -90,6 +117,20 @@ with sync_playwright() as playwright:
             page.mouse.click(394, 138)
             page.wait_for_timeout(800)
             page.screenshot(path=output/"profile-editor.png")
+            page.mouse.click(845, 435)
+            page.wait_for_timeout(800)
+            page.mouse.click(1227, 157)
+            page.wait_for_timeout(500)
+            page.screenshot(path=output/"profile-dns.png")
+            page.mouse.click(1240, 32)
+            page.wait_for_timeout(800)
+            page.mouse.click(845, 515)
+            page.wait_for_timeout(800)
+            page.screenshot(path=output/"profile-rules.png")
+            calls = {r.get("method"): r.get("arguments") for r in requests}
+            assert calls.get("panel.setDnsOverrides") == {
+                "profileId": "0", "revision": 4, "dns": {"ipv6": False, "nameserver": ["1.1.1.1"]}}
+            assert calls.get("panel.getAddedRules") == "0"
         assert not errors, errors
         page.close()
     browser.close()

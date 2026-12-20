@@ -1,0 +1,462 @@
+--- a/lib/remote/panel_settings.dart
++++ b/lib/remote/panel_settings.dart
+@@ -18,7 +18,7 @@
+     this.token = '',
+   });
+
+-  PanelSettings.fresh({this.enabled = true, this.allowLan = true})
++  PanelSettings.fresh({this.enabled = false, this.allowLan = false})
+     : port = panelPort,
+       token = newPanelToken();
+
+--- a/lib/views/tools.dart
++++ b/lib/views/tools.dart
+@@ -8,6 +8,7 @@
+ import 'package:funclash/views/access.dart';
+ import 'package:funclash/views/backup_and_restore.dart';
+ import 'package:funclash/views/config/general.dart';
++import 'package:funclash/views/controller.dart';
+ import 'package:funclash/views/hotkey.dart';
+ import 'package:funclash/views/remote_panel.dart';
+ import 'package:funclash/widgets/widgets.dart';
+@@ -58,7 +59,9 @@
+           leading: const GlyphIcon(AppGlyphs.devices),
+           title: Text(context.appLocalizations.remotePanel),
+           subtitle: Text(context.appLocalizations.server),
+-          widget: const RemotePanelView(),
++          widget: system.isWeb
++              ? const RemotePanelView()
++              : const ControllerView(),
+           forceFull: true,
+         ),
+         const _BackupItem(),
+--- a/test/remote/panel_settings_test.dart
++++ b/test/remote/panel_settings_test.dart
+@@ -17,13 +17,13 @@
+       expect(settings.bindAddress, localhost);
+     });
+
+-    test('a fresh installation enables authenticated LAN access', () {
++    test('a fresh installation keeps the panel private', () {
+       final settings = PanelSettings.fresh();
+
+       expect(settings.token, isNotEmpty);
+-      expect(settings.enabled, isTrue);
+-      expect(settings.allowLan, isTrue);
+-      expect(settings.isUsable, isTrue);
++      expect(settings.enabled, isFalse);
++      expect(settings.allowLan, isFalse);
++      expect(settings.isUsable, isFalse);
+       expect(settings.port, panelPort);
+     });
+
+@@ -102,7 +102,7 @@
+     });
+
+     test('two with the same fields are the same settings', () {
+-      final settings = PanelSettings.fresh(enabled: true);
++      final settings = PanelSettings.fresh(enabled: true, allowLan: true);
+       final same = settings.copyWith();
+
+       expect(same, settings);
+--- a/test/remote/panel_host_test.dart
++++ b/test/remote/panel_host_test.dart
+@@ -58,7 +58,7 @@
+
+ void main() {
+   group('PanelHost', () {
+-    test('stores enabled LAN defaults on first use', () async {
++    test('stores private defaults on first use', () async {
+       final store = _Store()..settings = null;
+       late PanelHost host;
+       host = PanelHost(
+@@ -73,8 +73,8 @@
+       await host.load(config: () => _config);
+
+       expect(store.settings?.token, isNotEmpty);
+-      expect(store.settings?.enabled, isTrue);
+-      expect(store.settings?.allowLan, isTrue);
++      expect(store.settings?.enabled, isFalse);
++      expect(store.settings?.allowLan, isFalse);
+       expect(host.settings, store.settings);
+     });
+
+--- a/analysis_options.yaml
++++ b/analysis_options.yaml
+@@ -3,6 +3,7 @@
+ analyzer:
+   exclude:
+     - build/**
++    - controller/**
+     - lib/l10n/intl/**
+     - lib/**/generated/**
+     - plugins/**
+--- a/lib/application.dart
++++ b/lib/application.dart
+@@ -21,6 +21,7 @@
+ import 'package:funclash/views/remote_panel.dart';
+ import 'package:funclash/widgets/focus.dart';
+ import 'package:funclash/widgets/keyboard_inset_hold.dart';
++import 'package:funclash_controller/controller.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+ import 'package:flutter/services.dart';
+@@ -232,6 +233,7 @@
+
+   @override
+   void dispose() {
++    controllerSession.dispose();
+     linkManager.destroy();
+     _autoUpdateProfilesTaskTimer?.cancel();
+     super.dispose();
+--- a/core/src/files.rs
++++ b/core/src/files.rs
+@@ -1,3 +1,5 @@
++pub use super::routing::normalize;
++use super::routing::normalize_proxy;
+ use super::*;
+ use base64::{
+     Engine as _,
+@@ -42,78 +44,6 @@
+         }
+     }
+     found
+-}
+-
+-fn normalize_proxy(proxy: &mut Value) {
+-    if matches!(proxy["type"].as_str(), Some("hysteria" | "hysteria2"))
+-        && let Some(fields) = proxy.as_object_mut()
+-        && let Some(ports) = fields.remove("mport")
+-        && !ports.is_null()
+-    {
+-        fields.entry("ports").or_insert(ports);
+-    }
+-}
+-
+-fn normalize_domains(rules: &mut Value) {
+-    let Some(rules) = rules.as_array_mut() else {
+-        return;
+-    };
+-    for rule in rules {
+-        let Some((kind, rest)) = rule.as_str().and_then(|s| s.split_once(',')) else {
+-            continue;
+-        };
+-        let Some((domain, target)) = rest.split_once(',') else {
+-            continue;
+-        };
+-        if !domain.is_ascii()
+-            && (kind.trim().eq_ignore_ascii_case("DOMAIN")
+-                || kind.trim().eq_ignore_ascii_case("DOMAIN-SUFFIX"))
+-            && let Ok(url::Host::Domain(ascii)) = url::Host::parse(domain.trim())
+-        {
+-            *rule = format!("{kind},{ascii},{target}").into();
+-        }
+-    }
+-}
+-
+-pub fn normalize(config: &mut Value) -> Result<()> {
+-    let map = config.as_object_mut().context("invalid_arguments")?;
+-    map.retain(|_, v| !v.is_null());
+-    if let Some(cors) = map
+-        .entry("external-controller-cors")
+-        .or_insert_with(|| json!({}))
+-        .as_object_mut()
+-    {
+-        cors.entry("allow-origins").or_insert_with(|| json!([]));
+-    }
+-    if let Some(proxies) = map.get_mut("proxies").and_then(Value::as_array_mut) {
+-        proxies.iter_mut().for_each(normalize_proxy);
+-    }
+-    if let Some(providers) = map
+-        .get_mut("proxy-providers")
+-        .and_then(Value::as_object_mut)
+-    {
+-        for provider in providers.values_mut() {
+-            if let Some(nodes) = provider.get_mut("payload").and_then(Value::as_array_mut) {
+-                nodes.iter_mut().for_each(normalize_proxy);
+-            }
+-        }
+-    }
+-    if let Some(rules) = map.get_mut("rules") {
+-        normalize_domains(rules);
+-    }
+-    if let Some(branches) = map.get_mut("sub-rules").and_then(Value::as_object_mut) {
+-        branches.values_mut().for_each(normalize_domains);
+-    }
+-    if let Some(ntp) = map.get_mut("ntp").and_then(Value::as_object_mut) {
+-        ntp.remove("write-to-system");
+-    }
+-    if let Some(tun) = map.get_mut("tun").and_then(Value::as_object_mut) {
+-        tun.retain(|_, v| !v.is_null());
+-        tun.remove("file-descriptor");
+-        tun.entry("auto-route").or_insert(false.into());
+-        tun.entry("auto-detect-interface").or_insert(false.into());
+-    }
+-    Ok(())
+ }
+
+ pub fn patch(config: &mut Value, args: &Value) -> Result<()> {
+--- a/core/src/lib.rs
++++ b/core/src/lib.rs
+@@ -20,6 +20,7 @@
+ mod android;
+ mod files;
+ mod probes;
++mod routing;
+
+ #[derive(Default)]
+ struct State {
+@@ -102,7 +103,7 @@
+     fn update_route(&mut self, tx: &mpsc::Sender<Vec<u8>>, structural: bool) {
+         let mut picks = json!({});
+         if let Some(engine) = &self.engine {
+-            for name in self.groups() {
++            for name in routing::groups(&self.config) {
+                 if let Some(member) = engine.selected(name) {
+                     picks[name] = member.into();
+                 }
+@@ -118,18 +119,6 @@
+         if self.watch {
+             let _ = tx.try_send(event("routeChanged", self.route()));
+         }
+-    }
+-    fn groups(&self) -> Vec<&str> {
+-        let mut groups: Vec<_> = self.config["proxy-groups"]
+-            .as_array()
+-            .into_iter()
+-            .flatten()
+-            .filter_map(|g| g["name"].as_str())
+-            .collect();
+-        if !groups.contains(&"GLOBAL") {
+-            groups.insert(0, "GLOBAL");
+-        }
+-        groups
+     }
+     fn providers(&self) -> Result<Vec<Value>> {
+         Ok(self.engine()?.providers().into_iter().map(|v|{
+@@ -332,13 +321,7 @@
+         })
+         .await??;
+         engine.prepare().await?;
+-        if let Some(picks) = selected.as_object() {
+-            for (group, member) in picks {
+-                if let Some(name) = member.as_str() {
+-                    let _ = engine.select(group, name);
+-                }
+-            }
+-        }
++        routing::restore(&engine, selected);
+         let subscriptions = if let Some(running) = &mut s.running {
+             running.reload(engine.clone()).await?;
+             None
+@@ -495,10 +478,7 @@
+                 let Some(engine) = &s.engine else {
+                     return Ok(json!({"proxies":{},"all":[]}));
+                 };
+-                let nodes = engine.proxies();
+-                let mut groups = s.groups();
+-                groups.retain(|&name| nodes[name]["all"].is_array());
+-                return Ok(json!({"proxies":nodes,"all":groups}));
++                return Ok(routing::proxies(engine, &s.config));
+             }
+             "changeProxy" => {
+                 let (name, member) = (string(&a["group-name"])?, string(&a["proxy-name"])?);
+--- a/lib/views/remote_panel.dart
++++ b/lib/views/remote_panel.dart
+@@ -11,6 +11,8 @@
+ import 'package:funclash/remote/panel_session.dart';
+ import 'package:funclash/widgets/widgets.dart';
+ import 'package:material_ui/material_ui.dart';
++
++part 'remote_controls.dart';
+
+ class RemotePanelView extends StatefulWidget {
+   const RemotePanelView({super.key, this.initial});
+@@ -262,187 +264,3 @@
+     );
+   }
+ }
+-
+-class _Controls extends StatefulWidget {
+-  const _Controls({
+-    super.key,
+-    required this.address,
+-    required this.client,
+-    required this.service,
+-    required this.run,
+-  });
+-
+-  final String address;
+-  final PanelCoreClient client;
+-  final PanelService service;
+-  final Future<void> Function(Future<void> Function(PanelCoreClient client))
+-  run;
+-
+-  @override
+-  State<_Controls> createState() => _ControlsState();
+-}
+-
+-class _ControlsState extends State<_Controls> {
+-  late final ScrollController _scroll;
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    _scroll = sheetScrollController(context);
+-  }
+-
+-  @override
+-  void dispose() {
+-    _scroll.dispose();
+-    super.dispose();
+-  }
+-
+-  late Future<ProxiesData> _proxies = widget.client.getProxies();
+-
+-  @override
+-  void didUpdateWidget(_Controls oldWidget) {
+-    super.didUpdateWidget(oldWidget);
+-    if (oldWidget.service != widget.service && widget.service.active != null) {
+-      _proxies = widget.client.getProxies();
+-    }
+-  }
+-
+-  Future<void> _import() async {
+-    final l = context.appLocalizations;
+-    final source = await dialogs.showNamedUrlInput(
+-      title: '${l.importFromLink} · ${widget.address}',
+-      urlValidator: (url) => url?.isUrl == true ? null : l.urlTip(l.link),
+-    );
+-    if (source == null || !mounted) return;
+-    await widget.run(
+-      (client) => client.importSubscription(source.url, source.label),
+-    );
+-  }
+-
+-  Future<void> _delete(RemoteProfile profile) async {
+-    final l = context.appLocalizations;
+-    if (await dialogs.showMessage(
+-              title: l.delete,
+-              message: TextSpan(text: '${widget.address}\n${profile.label}'),
+-            ) !=
+-            true ||
+-        !mounted) {
+-      return;
+-    }
+-    await widget.run((client) => client.deleteSubscription(profile.id));
+-  }
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    final l = context.appLocalizations;
+-    final service = widget.service;
+-    final active = service.active;
+-    return Column(
+-      crossAxisAlignment: CrossAxisAlignment.stretch,
+-      children: [
+-        ListItem(
+-          title: Text(widget.address),
+-          subtitle: Text(l.remotePanel),
+-          trailing: FilledButton(
+-            onPressed: active == null
+-                ? null
+-                : () => widget.run(
+-                    (client) => client.setRunning(!service.running),
+-                  ),
+-            child: Text(service.running ? l.stop : l.start),
+-          ),
+-        ),
+-        ListItem(
+-          title: Text(l.profiles),
+-          trailing: TextButton(
+-            onPressed: _import,
+-            child: Text(l.importFromLink),
+-          ),
+-        ),
+-        for (final profile in service.profiles)
+-          ListItem(
+-            title: Text(profile.label),
+-            leading: profile.id == active
+-                ? const GlyphIcon(AppGlyphs.check)
+-                : null,
+-            onTap: () =>
+-                widget.run((client) => client.activateProfile(profile.id)),
+-            trailing: Row(
+-              mainAxisSize: MainAxisSize.min,
+-              children: [
+-                IconButton(
+-                  tooltip: l.update,
+-                  onPressed: () => widget.run(
+-                    (client) => client.updateSubscription(profile.id),
+-                  ),
+-                  icon: const GlyphIcon(AppGlyphs.sync),
+-                ),
+-                IconButton(
+-                  tooltip: l.delete,
+-                  onPressed: () => _delete(profile),
+-                  icon: const GlyphIcon(AppGlyphs.delete),
+-                ),
+-              ],
+-            ),
+-          ),
+-        if (active != null) ...[
+-          const Divider(),
+-          Wrap(
+-            alignment: WrapAlignment.center,
+-            spacing: 8,
+-            children: [
+-              for (final mode in Mode.values)
+-                ChoiceChip(
+-                  label: Text(mode.label),
+-                  selected: mode == service.mode,
+-                  onSelected: (_) =>
+-                      widget.run((client) => client.setMode(mode.name)),
+-                ),
+-            ],
+-          ),
+-          if (service.mode != Mode.direct)
+-            FutureBuilder(
+-              future: _proxies,
+-              builder: (_, snapshot) {
+-                if (snapshot.hasError) {
+-                  return TextButton(
+-                    onPressed: () =>
+-                        setState(() => _proxies = widget.client.getProxies()),
+-                    child: Text(l.retry),
+-                  );
+-                }
+-                if (snapshot.connectionState != ConnectionState.done) {
+-                  return const LinearProgressIndicator();
+-                }
+-                final group = snapshot.data?.proxies[service.group];
+-                final names =
+-                    (group?['all'] as List?)?.cast<String>() ??
+-                    const <String>[];
+-                return SizedBox(
+-                  height: (names.length * 60.0).clamp(0, 420).toDouble(),
+-                  child: ListView.builder(
+-                    key: ValueKey((active, service.group)),
+-                    controller: _scroll,
+-                    itemCount: names.length,
+-                    itemBuilder: (_, index) {
+-                      final name = names[index];
+-                      return ListItem(
+-                        title: Text(name),
+-                        trailing: name == group['now']
+-                            ? const GlyphIcon(AppGlyphs.check)
+-                            : null,
+-                        onTap: () => widget.run(
+-                          (client) =>
+-                              client.selectProxy(active, service.group, name),
+-                        ),
+-                      );
+-                    },
+-                  ),
+-                );
+-              },
+-            ),
+-        ],
+-      ],
+-    );
+-  }
+-}

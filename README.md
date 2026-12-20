@@ -2,7 +2,7 @@
 
 开发主线采用 FunClash 1.2.0 原生客户端。首页、导航、本机代理和平台服务沿用原版实现，多设备管理从「工具 → 远程面板」进入。后续功能和架构拆分都以这套客户端为准。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.1.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.2.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 原生主线的构建与下载
 

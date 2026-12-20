@@ -131,6 +131,11 @@ def prepare(destination):
         shutil.unpack_archive(archive, destination)
 
     configure_core(destination)
+    replace(
+        destination / "test/manager/app_env_manager_test.dart",
+        "globalState.appEnv = 'stable';",
+        "globalState.appEnv = const String.fromEnvironment('APP_ENV', defaultValue: 'pre');",
+    )
     if os.environ.get("NATIVE_RELEASE") == "true":
         replace(
             destination / "android/app/build.gradle.kts",

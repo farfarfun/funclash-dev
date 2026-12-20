@@ -113,7 +113,7 @@ if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "wor
 if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
     raise SystemExit("Client workflow revision differs")
 subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
-                "Cargo.lock", "tools/native", "tools/native_client.py"], check=True)
+                "Cargo.lock", "tools/check_bundle.py"], check=True)
 artifacts = {a["name"]: a for a in api(f"funclash-client/actions/runs/{args.run}/artifacts")["artifacts"]}
 repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
 if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):

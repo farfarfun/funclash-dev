@@ -1,0 +1,97 @@
+name: System credential storage
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  storage:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, platform: linux}
+          - {runner: windows-2022, platform: windows}
+          - {runner: macos-26, platform: macos}
+          - {runner: ubuntu-24.04, platform: android}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 22
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.47.6'
+          cache: true
+      - if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev libsecret-1-dev gnome-keyring dbus-x11 xvfb
+      - name: Build an isolated app using the pinned storage implementation
+        run: |
+          set -euo pipefail
+          git submodule update --init apps/funclash-client
+          flutter create --empty --no-pub --platforms="$PLATFORM" storage_probe
+          src=apps/funclash-client/controller
+          cp "$src/pubspec.lock" storage_probe/
+          cp -r "$src/lib/core" "$src/lib/remote" storage_probe/lib/
+          cp test/storage_probe.dart storage_probe/lib/main.dart
+          cd storage_probe
+          flutter pub add flutter_secure_storage:10.3.4 path_provider:2.1.6
+          diff <(grep -A7 -E '^  (flutter_secure_storage.*|path_provider.*):' "../$src/pubspec.lock" | grep version:) <(grep -A7 -E '^  (flutter_secure_storage.*|path_provider.*):' pubspec.lock | grep version:)
+          if [[ $PLATFORM == android ]]; then
+            flutter build apk --debug --target-platform android-x64
+          else
+            flutter build "$PLATFORM" --release
+          fi
+      - name: Save, exit, reopen, verify and clear
+        working-directory: storage_probe
+        run: |
+          set -euo pipefail
+          case "$PLATFORM" in
+            linux)
+              dbus-run-session -- xvfb-run -a bash -ec '
+                eval "$(echo probe | gnome-keyring-daemon --unlock --components=secrets)"
+                app=build/linux/x64/release/bundle/storage_probe
+                "$app"
+                "$app"'
+              ;;
+            macos)
+              app=build/macos/Build/Products/Release/storage_probe.app/Contents/MacOS/storage_probe
+              "$app"
+              "$app"
+              ;;
+            windows)
+              python - <<'PY'
+          import subprocess
+          for _ in range(2):
+              subprocess.run(['build/windows/x64/runner/Release/storage_probe.exe'], timeout=60, check=True)
+          PY
+              ;;
+            android)
+              export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+              export ANDROID_AVD_HOME="$HOME/.android/avd"
+              mkdir -p "$ANDROID_AVD_HOME"
+              sudo chmod 666 /dev/kvm
+              image='system-images;android-34;google_apis;x86_64'
+              sdkmanager "emulator" "$image"
+              echo no | avdmanager create avd -n test -k "$image"
+              adb start-server
+              emulator -avd test -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim &
+              trap 'adb emu kill || true' EXIT
+              timeout 180 adb wait-for-device
+              until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
+              adb shell input keyevent 82
+              adb install build/app/outputs/flutter-apk/app-debug.apk
+              app=com.example.storage_probe
+              for state in saved verified; do
+                adb shell am start -n "$app/.MainActivity"
+                sleep 10
+                test "$(adb shell run-as "$app" cat files/storage-stage)" = "$state"
+              done
+              ;;
+          esac

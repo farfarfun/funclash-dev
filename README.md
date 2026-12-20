@@ -4,19 +4,19 @@
 
 [下载发布版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
 
-## 完整原生客户端开发入口
+## 以 1.2.0 为主入口的原生预览包
 
-在已初始化 `apps/funclash`、`apps/funclash-api`、`apps/funclash-client` 和私有 `apps/funroute` 的工作区，使用 Flutter 3.47.6 和 Rust 运行以下命令。
+原生预览包在私有 FunRoute 仓库的 [FunClash native preview](https://github.com/farfarfun/funroute/actions/workflows/native-preview.yml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
 
 ```bash
-python3 tools/native_client.py
-cd .run/native
-flutter analyze --no-fatal-infos
-flutter test test/controller_test.dart test/views test/widgets
+gh workflow run native-preview.yml -R farfarfun/funroute --ref master \
+  -f workspace="$(git rev-parse HEAD)" -f platform=all
 ```
 
-[组装脚本](tools/native_client.py) 从工作区 v1.2.0 固定的 `funclash@bbf44d0` 提取原生工程，接入当前 FunRoute 和 [2.x 控制端](apps/funclash-client/lib/controller.dart)。首次使用可能需要从 GitHub 获取该提交。脚本只写入新目录，重新组装时可指定另一个工作区外的空路径。修改应保存在子模块和 [原生接入代码](tools/native)，生成目录不纳入版本控制。主机调试只使用 `--dart-define=SAFE_MODE=true`，并隔离数据目录。
+`platform` 可选 `checks`、`android-arm64`、`macos-arm64`、`linux-x64` 或 `all`。从任务的 Artifacts 下载预览包、`SHA256SUMS`、许可和提交清单，保留 14 天。构建任务不会发布 Release。
 
+- Android APK 使用独立的 `.dev` 包名和构建机测试签名，换签名后无法覆盖安装。macOS 提供临时签名的 DMG 和 ZIP，Linux 提供包含图形界面、核心和助手的 tar.gz。桌面包保留原生应用标识，测试时请使用隔离的用户环境，以免影响已有配置。
+- [组装脚本](tools/native_client.py) 从 v1.2.0 固定的 `funclash@bbf44d0` 提取原生工程，接入工作区指定的 FunRoute 和 [2.x 控制端](apps/funclash-client/lib/controller.dart)。源码修改保存在子模块和 [原生接入代码](tools/native)，生成目录不纳入版本控制。
 - 本机保留原有仪表盘、配置编辑、策略组、DNS、脚本、托盘与平台服务。「工具 → 远程面板」打开新版多设备管理。退出该页面后会话保持在线，控制端不会再启动本机 CLI 或 VPN。新安装默认关闭原生面板和局域网共享，已保存的选择继续生效。
 - 两端共用 `funclash-client` 的策略组组件、外部资源列表、DNS 设置项、附加规则列表、订阅操作、图标、协议和会话源码。组装时合并四种语言的资源，同名文案发生冲突会停止组装。原生配置库和 v2 服务的加密订阅仍各自保存，没有自动迁移或同步。
 - 原生核心与远程服务共用 [路由配置处理](apps/funclash-api/service/src/routing.rs)，包括节点兼容处理、国际化域名、策略组顺序和选择恢复。平台授权、VPN 和桌面进程的生命周期仍由原宿主管理。

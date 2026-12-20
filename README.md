@@ -8,16 +8,16 @@
 
 主线从 **v3.0.0** 开始，后续按 v3.0.1、v3.0.2 逐版递增。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
 
-正式版提供 Android ARM64、ARMv7、x86_64，Windows x64，macOS Apple Silicon、Intel 和 Linux x64、ARM64。各平台通过私有 FunRoute 仓库的 [FunClash native builds](https://github.com/farfarfun/funroute/actions/workflows/native-preview.yml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
+正式版提供 Android ARM64、ARMv7、x86_64，Windows x64，macOS Apple Silicon、Intel 和 Linux x64、ARM64。各平台通过公开客户端仓库的 [FunClash native builds](https://github.com/farfarfun/funclash-client/actions/workflows/native-build.yaml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
 
 ```bash
-gh workflow run native-preview.yml -R farfarfun/funroute --ref master \
-  -f workspace="$(git rev-parse HEAD)" -f platform=release
+python3 tools/assemble.py build --platform checks
+python3 tools/assemble.py build --platform release
 ```
 
-`release` 构建完整发布清单。正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。内部预览可选单个目标或 `all`，产物保留 14 天。
+`release` 构建完整发布清单。正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
 
-- 仅内部预览 APK 使用 `.dev` 包名和构建机测试签名。桌面预览保留原生应用标识，测试时请使用隔离的用户环境，以免影响已有配置。
+- 单平台验证 APK 使用 `.dev` 包名和构建机测试签名。桌面预览保留原生应用标识，测试时请使用隔离的用户环境，以免影响已有配置。
 - [组装脚本](tools/native_client.py) 从 v1.2.0 固定的 `funclash@bbf44d0` 提取原生工程，接入工作区指定的 FunRoute 和 [2.x 控制端](apps/funclash-client/lib/controller.dart)。源码修改保存在子模块和 [原生接入代码](tools/native)，生成目录不纳入版本控制。
 - 本机保留原有仪表盘、配置编辑、策略组、DNS、脚本、托盘与平台服务。「工具 → 远程面板」打开新版多设备管理。退出该页面后会话保持在线，控制端不会再启动本机 CLI 或 VPN。新安装默认关闭原生面板和局域网共享，已保存的选择继续生效。
 - 两端共用 `funclash-client` 的策略组组件、外部资源列表、DNS 设置项、附加规则列表、订阅操作、图标、协议和会话源码。组装时合并四种语言的资源，同名文案发生冲突会停止组装。原生配置库和 v2 服务的加密订阅仍各自保存，没有自动迁移或同步。
@@ -147,4 +147,4 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
 - 原生主线在私有 Actions 编译，通过[签名任务](apps/funclash/.github/workflows/android.yaml)、[工作区校验](.github/workflows/release.yaml)和[发布任务](apps/funclash/.github/workflows/publish.yaml)交付。[发布说明](docs/funroute-private.md)列出调度命令和校验范围。
 
-工作区、组装、API、CLI 和 [Flutter 客户端](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。
+原生工程沿用 [1.2.0 的 GPLv3 许可](https://github.com/farfarfun/funclash/blob/bbf44d083b8ea84e4e4a066d8767220cfee9415c/LICENSE)。工作区、组装脚本、API、CLI 和 [Flutter 客户端](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。

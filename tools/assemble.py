@@ -23,11 +23,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def share(repo, secret, product, source="funroute"):
-    digest = product["digest"].removeprefix("sha256:")
-    if product["expired"] or not re.fullmatch("[0-9a-f]{64}", digest):
-        raise SystemExit("Missing or expired product")
-    url = f"https://api.github.com/repos/farfarfun/{source}/actions/artifacts/{product['id']}/zip"
+def signed_url(url):
     token = output("gh", "auth", "token", "--hostname", "github.com")
     request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
     try:
@@ -38,6 +34,37 @@ def share(repo, secret, product, source="funroute"):
         link = error.headers["Location"]
     else:
         raise SystemExit("Expected a signed download URL")
+    return link
+
+
+def build(platform):
+    repo = "farfarfun/funclash-client"
+    head = output("git", "rev-parse", "HEAD")
+    if api("funclash-dev/commits/master")["sha"] != head:
+        raise SystemExit("Push the reviewed workspace first")
+    if api("funclash-client/commits/master")["sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
+        raise SystemExit("Client workflow revision differs")
+    secret = "FUNROUTE_SOURCE_URL"
+    if platform != "checks":
+        engine = output("git", "rev-parse", "HEAD:apps/funroute")
+        link = signed_url(f"https://api.github.com/repos/farfarfun/funroute/tarball/{engine}")
+        if not link.startswith(f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{engine}?"):
+            raise SystemExit("Unexpected source archive location")
+        subprocess.run(["gh", "secret", "set", secret, "-R", repo], input=link, text=True, check=True)
+    try:
+        subprocess.run(["gh", "workflow", "run", "native-build.yaml", "-R", repo, "--ref", "master",
+                        "-f", f"workspace={head}", "-f", f"platform={platform}"], check=True)
+    finally:
+        if platform != "checks":
+            subprocess.run(["gh", "secret", "delete", secret, "-R", repo], check=True)
+
+
+def share(repo, secret, product, source="funclash-client"):
+    digest = product["digest"].removeprefix("sha256:")
+    if product["expired"] or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise SystemExit("Missing or expired product")
+    url = f"https://api.github.com/repos/farfarfun/{source}/actions/artifacts/{product['id']}/zip"
+    link = signed_url(url)
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme != "https" or not parsed.hostname.endswith(".blob.core.windows.net"):
         raise SystemExit("Unrecognized GitHub artifact host")
@@ -46,10 +73,16 @@ def share(repo, secret, product, source="funroute"):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["android", "release", "publish"])
-parser.add_argument("run", type=int)
+parser.add_argument("target", choices=["build", "android", "release", "publish"])
+parser.add_argument("run", type=int, nargs="?")
+parser.add_argument("--platform", default="checks")
 parser.add_argument("--android", type=int)
 args = parser.parse_args()
+if args.target == "build":
+    build(args.platform)
+    raise SystemExit(0)
+if not args.run:
+    parser.error("a workflow run ID is required")
 if args.target == "publish":
     repo = "farfarfun/funclash"
     source = f"funclash-dev/actions/runs/{args.run}"
@@ -62,17 +95,17 @@ if args.target == "publish":
                     "-f", f"run={args.run}", "-f", f"sha256={digest}"], check=True)
     raise SystemExit(0)
 
-run = api(f"funroute/actions/runs/{args.run}")
+run = api(f"funclash-client/actions/runs/{args.run}")
 workspace = run["display_title"].split()[-1]
-if (run["path"] != ".github/workflows/native-preview.yml" or run["event"] != "workflow_dispatch"
+if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "workflow_dispatch"
         or run["head_branch"] != "master" or run["conclusion"] != "success"
         or run["display_title"] != f"Native release · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
     raise SystemExit("Expected a successful native release build")
-if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
-    raise SystemExit("Engine revision differs")
+if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
+    raise SystemExit("Client workflow revision differs")
 subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
                 "Cargo.lock", "tools/native", "tools/native_client.py"], check=True)
-artifacts = {a["name"]: a for a in api(f"funroute/actions/runs/{args.run}/artifacts")["artifacts"]}
+artifacts = {a["name"]: a for a in api(f"funclash-client/actions/runs/{args.run}/artifacts")["artifacts"]}
 repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
 if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):
     raise SystemExit("Push the pinned workspace first")
@@ -88,7 +121,7 @@ else:
         parser.error("release requires --android")
     with open("Cargo.toml", "rb") as manifest:
         ref = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
-    if api(f"funroute/commits/{ref}")["sha"] != run["head_sha"]:
+    if api(f"funroute/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
         raise SystemExit("Private product tag mismatch")
     if api(f"funclash-dev/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD"):
         raise SystemExit("Workspace tag mismatch")

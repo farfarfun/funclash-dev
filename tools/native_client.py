@@ -24,7 +24,11 @@ def replace(path, before, after):
 def configure_core(destination):
     core = destination / "core"
     shutil.copy(ROOT / "apps/funclash-api/service/src/routing.rs", core / "src")
+    if os.environ.get("TARGET") == "checks":
+        return
     engine = ROOT / "apps/funroute"
+    if not (engine / "Cargo.toml").is_file():
+        raise SystemExit("Missing the pinned FunRoute checkout")
     for name, path in (("funroute", engine), ("quinn-proto", engine / "vendor/quinn-proto")):
         replace(
             core / "Cargo.toml",
@@ -37,6 +41,7 @@ def configure_core(destination):
         ["cargo", "metadata", "--format-version=1", "--filter-platform", target],
         cwd=core,
         stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         check=True,
     )
 
@@ -107,7 +112,6 @@ def share_provider_list(destination):
 
 def prepare(destination):
     for source in (
-        "funroute/Cargo.toml",
         "funclash-api/service/src/routing.rs",
         "funclash-client/pubspec.yaml",
         "funclash/.git",

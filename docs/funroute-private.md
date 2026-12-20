@@ -10,18 +10,18 @@
 | funclash-api、funclash-cli | MIT 服务接口、主机状态管理与命令行入口 |
 | funroute | 私有代理内核，公开工作区仅记录提交指针 |
 
-原生客户端保留 1.2.0 的本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[客户端版权和许可声明](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)。第三方代码、字体和图标遵循各自的许可。
+原生工程附带 [GPLv3](https://github.com/farfarfun/funclash/blob/bbf44d083b8ea84e4e4a066d8767220cfee9415c/LICENSE)，分发时需核对对应源码的提供范围。原生客户端保留 1.2.0 的本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[客户端版权和许可声明](https://github.com/farfarfun/funclash-client/blob/master/LICENSE)。第三方代码、字体和图标遵循各自的许可。
 
 ## 产品构建与发布
 
 维护者使用已登录的 GitHub CLI 和 Python 3.11 以上版本调度。调度脚本仅传递任务参数和临时下载授权。编译、下载二进制、打包与签名均在 Actions 上完成。
 
 1. 对齐根工作区、内核和 Flutter 版本，依次推送子模块与主工作区。审核根工作区的依赖、锁文件、构建脚本与测试。推送主分支后记录通过的 Flutter 面板任务编号。
-2. 从工作区调度私有构建。确认测试、八个原生目标和汇总任务都成功，将任务编号记为 `PRODUCT_RUN`。只有 `release` 模式能进入签名和发布流程。
+2. 从工作区调度公开仓库 `funclash-client` 的原生构建。确认测试、八个原生目标和汇总任务都成功，将任务编号记为 `PRODUCT_RUN`。只有 `release` 模式能进入签名和发布流程。
 
 ```bash
-gh workflow run native-preview.yml -R farfarfun/funroute --ref master \
-  -f workspace="$(git rev-parse HEAD)" -f platform=release
+python3 tools/assemble.py build --platform checks
+python3 tools/assemble.py build --platform release
 ```
 
 3. 调度 Android 签名，将成功的任务编号记为 `ANDROID_RUN`。签名工作流检查原生应用包名、版本、架构和核心库，隔离的签名任务验证证书指纹及 16 KB 对齐。跨仓库只传递短期只读链接及摘要。链接过期时重新调度。
@@ -46,4 +46,6 @@ python3 tools/assemble.py publish "$COLLECT_RUN"
 
 ## 私有边界
 
-公开 Actions 不持有私有仓库的访问凭据。核心源码只由私有任务的只读令牌检出，不共享工作目录、编译缓存、日志和调试符号。产品机器码仍可能被逆向分析。
+原生界面检查无需访问 FunRoute。打包时，调度脚本在本机向 GitHub 请求工作区固定提交的短期只读归档链接，通过 `FUNROUTE_SOURCE_URL` 传入任务，调度后删除该临时密钥。排队导致链接过期时重新调度。只有两个公开仓库的 master 提交与审核版本一致时才会拉取源码。请串行调度需要临时链接的任务。
+
+公开任务的临时运行器能读取私有源码。只运行已审核的工作流及依赖，不上传源码、编译缓存或原始编译日志。Actions 日志和上传的二进制产物可公开查看。文件名检查无法排除全部敏感内容，二进制也可以被逆向分析。

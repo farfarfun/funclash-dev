@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,8 +53,16 @@ def build(platform):
             raise SystemExit("Unexpected source archive location")
         subprocess.run(["gh", "secret", "set", secret, "-R", repo], input=link, text=True, check=True)
     try:
-        subprocess.run(["gh", "workflow", "run", "native-build.yaml", "-R", repo, "--ref", "master",
-                        "-f", f"workspace={head}", "-f", f"platform={platform}"], check=True)
+        url = output("gh", "workflow", "run", "native-build.yaml", "-R", repo, "--ref", "master",
+                     "-f", f"workspace={head}", "-f", f"platform={platform}")
+        print(url, flush=True)
+        if platform != "checks":
+            run = int(url.rsplit("/", 1)[-1])
+            for _ in range(60):
+                time.sleep(5)
+                jobs = api(f"funclash-client/actions/runs/{run}/jobs")["jobs"]
+                if jobs and all(job["status"] in ("in_progress", "completed") for job in jobs):
+                    break
     finally:
         if platform != "checks":
             subprocess.run(["gh", "secret", "delete", secret, "-R", repo], check=True)

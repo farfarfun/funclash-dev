@@ -18,6 +18,7 @@
 | v3.0.10 | [#8 补齐远程配置预览和批量操作反馈](https://github.com/farfarfun/funclash-dev/issues/8) |
 | v3.0.11 | [#9 完善桌面签名、安装与升级验证](https://github.com/farfarfun/funclash-dev/issues/9) |
 | v3.0.12 | [#10 减少原生界面与控制端重复维护](https://github.com/farfarfun/funclash-dev/issues/10) |
+| v3.0.13 | [#11 大幅优化原生应用与远程面板的界面和交互](https://github.com/farfarfun/funclash-dev/issues/11) |
 
 ## 原生主线的构建与下载
 

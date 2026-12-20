@@ -53,6 +53,7 @@ jobs:
         run: bash apps/funclash/receive.sh "$SHA256" dist
       - name: Verify asset list and generate checksums
         run: |
+          python3 tools/check_bundle.py dist/*.apk dist/*.zip dist/*.tar.gz
           python3 apps/funclash/products.py files > "$RUNNER_TEMP/expected"
           mapfile -t expected < "$RUNNER_TEMP/expected"
           cd dist
@@ -68,3 +69,26 @@ jobs:
           name: release-files
           path: dist
           if-no-files-found: error
+
+  verify-images:
+    needs: collect
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-files
+          path: dist
+      - name: Inspect both read-only disk images
+        run: |
+          mount="$RUNNER_TEMP/funclash"
+          for image in dist/*.dmg; do
+            hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+            trap 'hdiutil detach "$mount"' EXIT
+            codesign --verify --deep --strict "$mount/FunClash.app"
+            python3 tools/check_bundle.py "$mount"
+            hdiutil detach "$mount"
+            trap - EXIT
+          done

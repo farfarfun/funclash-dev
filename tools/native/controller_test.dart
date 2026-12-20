@@ -25,8 +25,8 @@ void main() {
       PackageInfo.setMockInitialValues(
         appName: 'FunClash',
         packageName: 'com.farfarfun.funclash',
-        version: '2.4.0',
-        buildNumber: '1',
+        version: '3.0.0',
+        buildNumber: '2026122001',
         buildSignature: '',
       );
       await tester.pumpWidget(

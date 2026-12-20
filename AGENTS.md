@@ -7,6 +7,7 @@ This file is the entry point for AI coding agents working in the `funclash-dev` 
 
 Development happens from this root (`funclash-dev`), which orchestrates the repositories as Git submodules:
 
+- The v3 mainline uses the original 1.2.0 native UI and platform services with the multi-device controller under Tools → Remote Panel. Keep new work on this path. Edit `tools/native/`, `tools/native_client.py` and the shared modules, never the generated `.run/native/`. Run checks and packaging in [GitHub Actions](README.md#原生主线的构建与下载). Start at v3.0.0 and increment the patch version for each subsequent release.
 - `apps/funclash-client/`: Flutter application and Web panel sharing `lib/main.dart`. Flutter paths such as `lib/`, `test/`, and `web/` are relative to this repository. Actions runs `intl_utils:generate` and `build_runner build` before analysis, tests and packaging.
 - `apps/funclash/`: product assembly, platform settings and Android permission adapter.
 - `apps/funclash-api/`: Rust API, service state and Android VPN/JNI hosting. `apps/funclash-cli/` owns desktop and Linux process entry points and LAN sharing.

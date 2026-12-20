@@ -1,10 +1,12 @@
 # FunClash 联合开发工作区
 
-用 Flutter 客户端管理本机和多台 FunClash 主机。Mac 可以托管本机代理和可选的网页面板，Linux 服务器无需桌面环境，Android 可以同时使用本机 VPN 和管理其他主机。
+开发主线采用 FunClash 1.2.0 原生客户端。首页、导航、本机代理和平台服务沿用原版实现，多设备管理从「工具 → 远程面板」进入。后续功能和架构拆分都以这套客户端为准。
 
-[下载发布版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
+[主线预览包（需仓库权限）](https://github.com/farfarfun/funroute/actions/workflows/native-preview.yml) · [已发布的 2.x 版本](https://github.com/farfarfun/funclash/releases/latest) · [技术债与真机验证范围](docs/technical-debt.md)
 
-## 以 1.2.0 为主入口的原生预览包
+## 原生主线的构建与下载
+
+主线从 **v3.0.0** 开始，后续按 v3.0.1、v3.0.2 逐版递增。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
 
 原生预览包在私有 FunRoute 仓库的 [FunClash native preview](https://github.com/farfarfun/funroute/actions/workflows/native-preview.yml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
 
@@ -21,7 +23,11 @@ gh workflow run native-preview.yml -R farfarfun/funroute --ref master \
 - 两端共用 `funclash-client` 的策略组组件、外部资源列表、DNS 设置项、附加规则列表、订阅操作、图标、协议和会话源码。组装时合并四种语言的资源，同名文案发生冲突会停止组装。原生配置库和 v2 服务的加密订阅仍各自保存，没有自动迁移或同步。
 - 原生核心与远程服务共用 [路由配置处理](apps/funclash-api/service/src/routing.rs)，包括节点兼容处理、国际化域名、策略组顺序和选择恢复。平台授权、VPN 和桌面进程的生命周期仍由原宿主管理。
 
-该入口用于原生集成验证。现行发布流程、独立控制端和 Web 服务仍按下列架构构建。
+远程面板沿用原生语言、明暗主题和字号。系统返回键优先退出面板内的子页面。若设备列表暂时无法读取，可在存储解锁后点「重试」，恢复历史设备并合并待保存的修改。
+
+## 已发布的 2.x 版本与远程服务
+
+下文保留 2.x 用户的使用和发布说明。独立客户端暂停功能开发，主线继续复用远程管理组件和服务协议。公开 Release 目前仍使用 2.x 入口。
 
 ### 远程订阅、DNS 和附加规则
 
@@ -33,7 +39,7 @@ gh workflow run native-preview.yml -R farfarfun/funroute --ref master \
 
 连接支持附加规则的服务，在「配置 → 编辑 → 附加规则」可按配置新增、编辑、批量删除、排序和使用预设。附加规则优先于订阅规则，目标 `MATCH` 跟随订阅最后一条 `MATCH`。修改会立即校验并保存到该设备的加密配置库。其他控制端已经修改时，保存会失败并重新读取。WebDAV 只分享订阅链接和基本设置，DNS 覆写与附加规则留在原设备。
 
-## 当前架构
+## 2.x 服务与独立客户端架构
 
 `funclash-dev` 通过 `apps/` 下的五个 Git 子模块锁定源码。前端、宿主和代理内核有各自的入口，产品组装只选择需要的组件。
 

@@ -17,9 +17,14 @@ Future<void> main() async {
     if ((await host.saved()).isNotEmpty) exit(2);
     await host.save([sample]);
     await marker.writeAsString('saved', flush: true);
+    if (Platform.isAndroid) return;
     exit(0);
   }
-  if ((await host.saved()).single.link != sample.link) exit(3);
+  final saved = await host.saved();
+  if (saved.length != 1 || saved.single.link != sample.link) {
+    await marker.writeAsString('restore-failed', flush: true);
+    exit(3);
+  }
   await host.save([]);
   if ((await host.saved()).isNotEmpty) exit(4);
   await marker.writeAsString('verified', flush: true);

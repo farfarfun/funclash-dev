@@ -89,9 +89,16 @@ jobs:
               adb install build/app/outputs/flutter-apk/app-debug.apk
               app=com.example.storage_probe
               for state in saved verified; do
+                adb shell am force-stop "$app"
                 adb shell am start -n "$app/.MainActivity"
-                sleep 10
-                test "$(adb shell run-as "$app" cat files/storage-stage)" = "$state"
+                for attempt in {1..30}; do
+                  actual=$(adb shell run-as "$app" cat files/storage-stage 2>/dev/null || true)
+                  if [[ $actual == "$state" ]]; then break; fi
+                  sleep 1
+                done
+                echo "Expected $state, got $actual"
+                test "$actual" = "$state"
+                sleep 2
               done
               ;;
           esac

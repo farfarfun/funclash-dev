@@ -127,6 +127,19 @@ def prepare(destination):
         shutil.unpack_archive(archive, destination)
 
     configure_core(destination)
+    if os.environ.get("NATIVE_RELEASE") == "true":
+        replace(
+            destination / "android/app/build.gradle.kts",
+            '            } else {\n                signingConfig = signingConfigs.getByName("debug")\n'
+            '                applicationIdSuffix = ".dev"\n',
+            "",
+        )
+    if os.environ.get("TARGET") == "macos-x64":
+        replace(
+            destination / "pubspec.yaml",
+            "    setup:\n      build_assets: true\n",
+            "    setup:\n      build_assets: true\n      macos_arch: amd64\n",
+        )
     share_config_fields(destination)
     share_provider_list(destination)
     controller = destination / "controller"
@@ -208,9 +221,11 @@ def prepare(destination):
 
 
 def generate(project, *options):
-    subprocess.run(["flutter", "pub", "get", *options], cwd=project, check=True)
-    subprocess.run(["dart", "run", "intl_utils:generate"], cwd=project, check=True)
-    subprocess.run(["dart", "run", "build_runner", "build"], cwd=project, check=True)
+    flutter = shutil.which("flutter")
+    dart = shutil.which("dart")
+    subprocess.run([flutter, "pub", "get", *options], cwd=project, check=True)
+    subprocess.run([dart, "run", "intl_utils:generate"], cwd=project, check=True)
+    subprocess.run([dart, "run", "build_runner", "build"], cwd=project, check=True)
 
 
 if __name__ == "__main__":

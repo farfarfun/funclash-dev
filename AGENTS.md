@@ -14,6 +14,10 @@ Development happens from this root (`funclash-dev`), which orchestrates the repo
 - `apps/funroute/`: the engine pinned by the parent workspace. See `HOST_API.md` for the embedding contract.
 - `apps/funclash-client/controller/lib/remote/device.dart` owns the device directory and independent sessions. The [workspace guide](README.md) and [native workflow](apps/funclash-client/.github/workflows/native-build.yaml) document the current layout and build steps.
 
+## Version tracking
+
+Use the [v3 roadmap](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc) in `farfarfun/funclash-dev` for release work. Track each patch version in one issue. Check its open tasks before development and update the checklist with commit and Actions links as work is verified. Keep outstanding validation and publication steps visible.
+
 ## Start Here
 
 Read these files before making changes:

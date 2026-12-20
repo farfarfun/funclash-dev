@@ -4,6 +4,8 @@
 
 [下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.2.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
+[3.x 版本任务与进度](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc)按小版本跟踪开发、验收和发布。每个版本对应一条 Issue，任务清单和验证结果随开发更新。
+
 ## 原生主线的构建与下载
 
 主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。

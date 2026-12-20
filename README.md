@@ -6,6 +6,19 @@
 
 [3.x 版本任务与进度](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc)按小版本跟踪开发、验收和发布。每个版本对应一条 Issue，任务清单和验证结果随开发更新。
 
+| 版本 | 任务与验收记录 |
+| --- | --- |
+| v3.0.3 | [#1 固化原生源码基线并完成发布验收](https://github.com/farfarfun/funclash-dev/issues/1) |
+| v3.0.4 | [#2 保护远程设备凭据并补齐桌面持久化](https://github.com/farfarfun/funclash-dev/issues/2) |
+| v3.0.5 | [#3 验证切网、休眠恢复和代理退出清理](https://github.com/farfarfun/funclash-dev/issues/3) |
+| v3.0.6 | [#4 降低后台开销并改善大订阅体验](https://github.com/farfarfun/funclash-dev/issues/4) |
+| v3.0.7 | [#5 增强订阅更新和节点测速的可靠性](https://github.com/farfarfun/funclash-dev/issues/5) |
+| v3.0.8 | [#6 按平台匹配正式更新包并验证摘要](https://github.com/farfarfun/funclash-dev/issues/6) |
+| v3.0.9 | [#7 提供可回退的配置导入与迁移](https://github.com/farfarfun/funclash-dev/issues/7) |
+| v3.0.10 | [#8 补齐远程配置预览和批量操作反馈](https://github.com/farfarfun/funclash-dev/issues/8) |
+| v3.0.11 | [#9 完善桌面签名、安装与升级验证](https://github.com/farfarfun/funclash-dev/issues/9) |
+| v3.0.12 | [#10 减少原生界面与控制端重复维护](https://github.com/farfarfun/funclash-dev/issues/10) |
+
 ## 原生主线的构建与下载
 
 主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。

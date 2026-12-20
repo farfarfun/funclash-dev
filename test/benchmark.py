@@ -1,8 +1,9 @@
 """Replay a 5,000-node Web session against a built controller in Chromium."""
 import asyncio
 import json
+import os
 from queue import Queue
-from threading import Thread
+from threading import Event, Thread
 from time import perf_counter
 
 from aiohttp import web
@@ -34,9 +35,11 @@ async def bridge(request):
                     await ws.send_str(response)
     finally:
         task.cancel()
+        disconnected.set()
     return ws
 
 
+disconnected = Event()
 ready = Queue()
 Thread(target=asyncio.run, args=(serve(ready, bridge),), daemon=True).start()
 port = ready.get(timeout=10)
@@ -94,6 +97,8 @@ with sync_playwright() as playwright:
         count = sample('hidden' if hidden else 'resumed')
         if not hidden:
             assert count
+        elif os.getenv('CANDIDATE') == os.path.basename(os.getcwd()):
+            assert count == 0, watches
     page.mouse.click(120, 123)
     page.wait_for_timeout(1000)
     page.mouse.move(720, 400)
@@ -109,5 +114,27 @@ with sync_playwright() as playwright:
         page.wait_for_timeout(45)
     frames = sorted(page.evaluate('window.framesMs'))
     print('scroll_frames', len(frames), 'p95_ms', round(frames[int(.95*len(frames))], 1))
+    def exercise(name, action):
+        page.evaluate('window.framesMs = []')
+        action()
+        page.wait_for_timeout(1500)
+        frames = page.evaluate('window.framesMs')
+        print(name, 'frames', len(frames), 'max_ms', round(max(frames), 1))
+
+    page.mouse.click(268, 88)
+    page.wait_for_timeout(500)
+    tabs = dict(x=243, y=103, width=180, height=12)
+    before = page.screenshot(clip=tabs)
+    exercise('switch_group', lambda: page.mouse.click(345, 88))
+    assert page.screenshot(clip=tabs) != before, 'tab did not change'
+    cards = dict(x=235, y=130, width=800, height=350)
+    page.mouse.click(1152, 32)
+    page.wait_for_timeout(700)
+    before = page.screenshot(clip=cards)
+    exercise('search', lambda: page.keyboard.type('Frankfurt 500'))
+    assert page.screenshot(clip=cards) != before, 'search did not change cards'
     assert not errors, errors
+    page.close()
+    assert disconnected.wait(5), 'connection remained after closing the panel'
+    print('panel_closed', 'disconnected')
     browser.close()

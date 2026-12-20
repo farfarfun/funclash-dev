@@ -1,0 +1,31 @@
+name: Controller benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Flutter panel run ID to compare with v3.0.4
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install playwright aiohttp
+      - name: Replay the same fixture on one runner
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $CANDIDATE =~ ^[0-9]*$ ]]
+          for id in 50660478964 $CANDIDATE; do
+            test "$(gh run view "$id" --json conclusion -q .conclusion)" = success
+            gh run download "$id" -n flutter-panel -D "$id"
+            (cd "$id" && unzip -q panel.zip && python3 -u ../test/benchmark.py)
+          done

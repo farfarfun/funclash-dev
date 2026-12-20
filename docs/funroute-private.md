@@ -62,3 +62,7 @@ python3 tools/assemble.py publish "$COLLECT_RUN"
 替换同名 Secret 后手动运行 [Verify desktop signing](https://github.com/farfarfun/funclash/actions/workflows/desktop-signing.yaml)。任务核对最新正式包的 SHA-256，在临时副本上为 Windows 三个可执行文件和 macOS 两种架构的应用签名并比对证书。任务不上传签名副本，不修改正式下载。测试证书于 2027-12-20 UTC 到期，不受系统默认信任。
 
 正式交付还需可信时间戳、Apple Developer ID 和公证权限。硬件密钥或云签名服务无法导出 P12 时需要单独对接供应商。不要在 Issue、日志或仓库里放证书私钥或密码。
+
+从 v3.0.11 起，正式发布也调用同一签名工作流。只读任务先核对工作区标签和产物摘要，再将 ZIP 交给隔离运行器。Windows 逐个核对三个 EXE 的签名身份，macOS 校验 ZIP 和重新挂载的 DMG。自签测试包不进入下载清单，正式版仍使用原有的 Windows 未签名包和 macOS 临时签名包。
+
+更换同名凭据后，Windows 在 Authenticode 返回有效、macOS 在 Developer ID Application 证书通过 Apple 信任链和签名检查时才替换相应下载包。发布任务按最终文件重算 SHA-256。证书替换不包含 Apple 公证，未获得公证授权前仍可能出现系统警告。

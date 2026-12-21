@@ -2,9 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。原生客户端、平台工程、核心宿主和多设备模块都在 [funclash-client](apps/funclash-client) 中维护。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.13.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
-
-[当前优化清单 #12](https://github.com/farfarfun/funclash-dev/issues/12) 从 v3.0.13 开始逐项验收，本轮不发版。见[性能对照与已知限制](docs/technical-debt.md)。
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.14.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 [3.x 版本任务与进度](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc)按小版本跟踪开发、验收和发布。每个版本对应一条 Issue，任务清单和验证结果随开发更新。
 
@@ -21,6 +19,7 @@
 | v3.0.11 | [#9 完善桌面签名、安装与升级验证](https://github.com/farfarfun/funclash-dev/issues/9) |
 | v3.0.12 | [#10 减少原生界面与控制端重复维护](https://github.com/farfarfun/funclash-dev/issues/10) |
 | v3.0.13 | [#11 大幅优化原生应用与远程面板的界面和交互](https://github.com/farfarfun/funclash-dev/issues/11) |
+| v3.0.14 | [#12 Rust 业务逻辑下沉与全平台优化](https://github.com/farfarfun/funclash-dev/issues/12) |
 
 [两端共享组件与同步维护目录](docs/shared-ui.md)
 

@@ -10,7 +10,7 @@
 | funclash-api、funclash-cli | MIT 服务接口、主机状态管理与命令行入口 |
 | funroute | 私有代理内核，公开工作区仅记录提交指针 |
 
-原生工程附带 [GPLv3](../licenses/FunClash-LICENSE)，分发时需核对对应源码的提供范围。原生客户端使用本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[控制端版权和许可声明](../licenses/Controller-LICENSE)。第三方代码、字体和图标遵循各自的许可。
+原生工程附带 [GPLv3](../licenses/FunClash-LICENSE)，分发时需核对对应源码的提供范围。原生客户端使用本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[控制端版权和许可声明](../apps/funclash-client/controller/LICENSE)。第三方代码、字体和图标遵循各自的许可。
 
 ## 产品构建与发布
 

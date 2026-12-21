@@ -8,12 +8,17 @@ on:
         default: false
   push:
     branches: [master, 'feature/**']
+    paths:
+      - 'apps/funclash-client'
+      - '.github/workflows/build.yaml'
+      - 'test/preview.py'
+      - 'LICENSE'
 permissions:
   contents: read
 
 jobs:
   rust:
-    if: inputs.rust && github.repository == 'farfarfun/funclash-dev'
+    if: inputs.rust && github.repository == 'farfarfun/funclash-dev' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/next')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -21,6 +26,11 @@ jobs:
         with:
           persist-credentials: false
       - run: git submodule update --init --depth 1 apps/funclash-client apps/funclash-api apps/funclash-cli
+      - name: Verify dispatch tools
+        run: |
+          python3 -m py_compile tools/assemble.py
+          bash -n test/android_upgrade.sh
+          if python3 tools/assemble.py verify --platform release; then exit 1; fi
       - name: Fetch pinned engine
         env:
           ARCHIVE: ${{ secrets.FUNROUTE_SOURCE_URL }}

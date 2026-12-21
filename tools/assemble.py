@@ -38,31 +38,51 @@ def signed_url(url):
     return link
 
 
-def build(platform):
-    repo = "farfarfun/funclash-client"
+def build(platform, verify=False):
+    branch = "feature/next" if verify else "master"
+    rust = verify and platform == "rust"
+    if verify and platform not in ("rust", "all", "checks", "android-arm", "android-arm64", "android-x64",
+                                    "linux-x64", "linux-arm64", "windows-x64", "macos-arm64", "macos-x64"):
+        raise SystemExit("Only validation targets are allowed")
+    repo = "farfarfun/funclash-dev" if rust else "farfarfun/funclash-client"
     head = output("git", "rev-parse", "HEAD")
-    if api("funclash-dev/commits/master")["sha"] != head:
+    if api(f"funclash-dev/commits/{branch}")["sha"] != head:
         raise SystemExit("Push the reviewed workspace first")
-    if api("funclash-client/commits/master")["sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
+    if api(f"funclash-client/commits/{branch}")["sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
         raise SystemExit("Client workflow revision differs")
     secret = "FUNROUTE_SOURCE_URL"
     if platform != "checks":
+        if verify and any(entry["name"] == secret for entry in api(repo.split("/")[1] + "/actions/secrets")["secrets"]):
+            raise SystemExit("An engine validation is already in progress")
         engine = output("git", "rev-parse", "HEAD:apps/funroute")
         link = signed_url(f"https://api.github.com/repos/farfarfun/funroute/tarball/{engine}")
         if not link.startswith(f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{engine}?"):
             raise SystemExit("Unexpected source archive location")
         subprocess.run(["gh", "secret", "set", secret, "-R", repo], input=link, text=True, check=True)
     try:
-        url = output("gh", "workflow", "run", "native-build.yaml", "-R", repo, "--ref", "master",
-                     "-f", f"workspace={head}", "-f", f"platform={platform}")
+        workflow = "build.yaml" if rust else "native-build.yaml"
+        fields = ["-f", "rust=true"] if rust else ["-f", f"workspace={head}", "-f", f"platform={platform}"]
+        url = output("gh", "workflow", "run", workflow, "-R", repo, "--ref", branch, *fields)
         print(url, flush=True)
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
             for _ in range(60):
                 time.sleep(5)
-                jobs = api(f"funclash-client/actions/runs/{run}/jobs")["jobs"]
+                jobs = api(f"{repo.split('/')[1]}/actions/runs/{run}/jobs")["jobs"]
+                if verify:
+                    expected = 8 if platform == "all" else 1
+                    fetches = [step for job in jobs for step in job.get("steps", [])
+                               if step["name"] in ("Fetch pinned engine", "Fetch the pinned engine for packaging")]
+                    if sum(step["conclusion"] == "success" for step in fetches) == expected:
+                        break
+                    if jobs and all(job["status"] == "completed" for job in jobs):
+                        raise SystemExit("Engine checkout did not complete")
+                    continue
                 if jobs and all(job["status"] in ("in_progress", "completed") for job in jobs):
                     break
+            else:
+                if verify:
+                    raise SystemExit("Timed out waiting for engine checkout")
     finally:
         if platform != "checks":
             subprocess.run(["gh", "secret", "delete", secret, "-R", repo], check=True)
@@ -82,13 +102,13 @@ def share(repo, secret, product, source="funclash-client"):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["build", "android", "release", "publish"])
+parser.add_argument("target", choices=["verify", "build", "android", "release", "publish"])
 parser.add_argument("run", type=int, nargs="?")
 parser.add_argument("--platform", default="checks")
 parser.add_argument("--android", type=int)
 args = parser.parse_args()
-if args.target == "build":
-    build(args.platform)
+if args.target in ("build", "verify"):
+    build(args.platform, verify=args.target == "verify")
     raise SystemExit(0)
 if not args.run:
     parser.error("a workflow run ID is required")

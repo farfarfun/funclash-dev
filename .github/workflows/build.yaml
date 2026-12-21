@@ -12,6 +12,8 @@ on:
       - 'apps/funclash-client'
       - '.github/workflows/build.yaml'
       - 'test/preview.py'
+      - 'test/assembly_retry.py'
+      - 'tools/assemble.py'
       - 'LICENSE'
 permissions:
   contents: read

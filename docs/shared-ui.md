@@ -6,8 +6,12 @@
 | --- | --- | --- |
 | controller/lib/widgets/emoji_text.dart | 各自 lib/widgets/text.dart 导出 EmojiText | controller/test/emoji_text_test.dart 检查普通文字、表情字体和字号 |
 | controller/lib/common/search.dart | 原生 lib/common/search.dart 转导出，控制端直接使用 | test/common/search_test.dart 覆盖分词、跨字段匹配和缓存 |
+| controller/lib/widgets/connection_summary.dart | 两端首页共用连接摘要及订阅提醒优先级 | connection_summary_test.dart |
+| controller/lib/common/node_favorites.dart | 设备和配置分区的收藏与过滤 | node_favorites_test.dart |
+| controller/lib/common/proxy_snapshot.dart | 会话内增量合并，断开时清空 | proxy_snapshot_test.dart |
+| controller/lib/common/task_pool.dart、probe_batch.dart、refresh_subscriptions.dart | 并发上限、批量测速和订阅重试 | 两端任务队列、会话和配置更新测试 |
 
-组件只处理显示和文本匹配。代理列表的缓存由各自数据提供者管理。导航、返回键、远程会话和本机核心生命周期由各自宿主负责。
+代理列表的缓存由各自数据提供者管理。导航、返回键、远程会话和本机核心生命周期由各自宿主负责。
 
 ## 仍需同步维护
 

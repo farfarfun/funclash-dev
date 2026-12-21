@@ -47,7 +47,7 @@ jobs:
         run: |
           check_host() {
             if ! cargo test --locked "$@" >"$RUNNER_TEMP/host.log" 2>&1; then
-              grep -Eo '^error\[E[0-9]+\]|^test [a-zA-Z0-9_:]+ \.\.\. FAILED' "$RUNNER_TEMP/host.log" || true
+              grep -Eo '^error\[E[0-9]+\]|^error: (implementation of|lifetime may not live long enough|future cannot be sent|failed to|could not compile|cannot find|linking with)|^test [a-zA-Z0-9_:]+ \.\.\. FAILED' "$RUNNER_TEMP/host.log" || true
               exit 1
             fi
             grep '^test result:' "$RUNNER_TEMP/host.log"

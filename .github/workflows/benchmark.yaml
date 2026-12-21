@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Flutter panel run ID to compare with v3.0.14
+        description: Flutter panel run ID to compare with v3.0.15
         required: true
 permissions:
   contents: read
@@ -17,11 +17,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install playwright aiohttp
-      - name: Rebuild v3.0.14 from its pinned client
+      - name: Rebuild v3.0.15 from its pinned client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: farfarfun/funclash-client
-          ref: 4766cc3047aa50613c6204490e0b01b49648f06f
+          ref: 699983a6db17ff6a4ccfced04ad8c9203d5fdf77
           path: baseline-source
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
@@ -59,7 +59,7 @@ jobs:
           for id in baseline candidate; do
             (cd "$id" && python3 -u ../test/ui_review.py && python3 -u ../test/panel_actions.py)
           done
-          echo '| Nodes | Metric | v3.0.14 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Nodes | Metric | v3.0.15 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
           echo '|---:|---|---:|---:|' >> "$GITHUB_STEP_SUMMARY"
           for count in 5000 10000 20000; do
             for id in baseline candidate; do

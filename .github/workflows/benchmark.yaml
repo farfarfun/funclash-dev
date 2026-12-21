@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Flutter panel run ID to compare with v3.0.4
+        description: Flutter panel run ID to compare with v3.0.12
         required: false
 permissions:
   contents: read
@@ -24,8 +24,14 @@ jobs:
         run: |
           set -euo pipefail
           [[ $CANDIDATE =~ ^[0-9]*$ ]]
-          for id in 50660478964 $CANDIDATE; do
+          for id in 50698113005 $CANDIDATE; do
             test "$(gh run view "$id" --json conclusion -q .conclusion)" = success
             gh run download "$id" -n flutter-panel -D "$id"
-            (cd "$id" && unzip -q panel.zip && python3 -u ../test/benchmark.py)
+            (cd "$id" && unzip -q panel.zip && python3 -u ../test/ui_review.py && python3 -u ../test/benchmark.py)
           done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ui-comparison
+          path: screens/
+          if-no-files-found: error

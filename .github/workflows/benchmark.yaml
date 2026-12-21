@@ -42,7 +42,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ $CANDIDATE =~ ^[0-9]+$ ]]
-          test "$(gh run view "$CANDIDATE" --json conclusion -q .conclusion)" = success
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
+          jq -e --arg branch "$GITHUB_REF_NAME" '
+            .path == ".github/workflows/build.yaml" and .conclusion == "success" and
+            .head_branch == $branch and .event == "push"
+          ' run.json
+          sha=$(jq -r .head_sha run.json)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/funclash-client?ref=$sha" -q .sha)" = "$(git rev-parse HEAD:apps/funclash-client)"
           gh run download "$CANDIDATE" -n flutter-panel -D candidate
           (cd candidate && unzip -q panel.zip)
       - name: Compare the two panels on one runner
@@ -53,10 +59,12 @@ jobs:
           for id in baseline candidate; do
             (cd "$id" && python3 -u ../test/ui_review.py && python3 -u ../test/panel_actions.py)
           done
+          echo '| Nodes | Metric | v3.0.13 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---:|---|---:|---:|' >> "$GITHUB_STEP_SUMMARY"
           for count in 5000 10000 20000; do
             for id in baseline candidate; do
               echo "$id $count"
-              (cd "$id" && NODES="$count" python3 -u ../test/benchmark.py)
+              (cd "$id" && NODES="$count" SAMPLE="$id" python3 -u ../test/benchmark.py)
             done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

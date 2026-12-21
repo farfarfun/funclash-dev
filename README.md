@@ -24,6 +24,20 @@
 
 [两端共享组件与同步维护目录](docs/shared-ui.md)
 
+## 开发分支验收
+
+在 `feature/next` 先推送客户端，再更新工作区固定提交。以下命令只派发 GitHub Actions。使用 `verify` 不会创建版本或标签。
+
+```sh
+python3 tools/assemble.py verify --platform checks
+python3 tools/assemble.py verify --platform rust
+python3 tools/assemble.py verify --platform all
+```
+
+原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.13 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
+
+控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.13 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
+
 ## 原生主线的构建与下载
 
 主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
@@ -75,4 +89,4 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
 - 原生主线在私有 Actions 编译，通过[签名任务](apps/funclash/.github/workflows/android.yaml)、[工作区校验](.github/workflows/release.yaml)和[发布任务](apps/funclash/.github/workflows/publish.yaml)交付。[发布说明](docs/funroute-private.md)列出调度命令和校验范围。
 
-可独立授权的自有贡献适用 [MIT](apps/funclash-client/LICENSE)，原生工程整体保留 [GPLv3 许可](licenses/FunClash-LICENSE)。工作区、发布脚本、API、CLI 和[嵌入式控制端](apps/funclash-client/controller/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。
+可独立授权的自有贡献适用 [MIT](apps/funclash-client/LICENSE)，原生工程整体保留 [GPLv3 许可](licenses/GPL-3.0.txt)。工作区、发布脚本、API、CLI 和[嵌入式控制端](apps/funclash-client/controller/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。

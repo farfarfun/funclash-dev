@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from pathlib import Path
 from queue import Queue
 from threading import Event, Thread
 from time import perf_counter
@@ -72,6 +73,8 @@ with sync_playwright() as playwright:
     def metrics():
         return {v['name']: v['value'] for v in cdp.send('Performance.getMetrics')['metrics']}
 
+    results = {}
+
     def sample(state):
         page.wait_for_timeout(600)
         traffic.clear()
@@ -81,6 +84,8 @@ with sync_playwright() as playwright:
         cpu = 100 * (end['TaskDuration'] - start['TaskDuration']) / (end['Timestamp'] - start['Timestamp'])
         print(state, 'renderer_task_pct', round(cpu, 2), 'js_heap_mib', round(end['JSHeapUsedSize']/2**20, 1),
               'traffic_frames', len(traffic), 'payload_bytes', sum(traffic), 'watch', watches)
+        if state == 'hidden':
+            results['Hidden JS heap (MiB)'] = round(end['JSHeapUsedSize'] / 2**20, 1)
         return len(traffic)
 
     page.on('websocket', attach)
@@ -91,7 +96,8 @@ with sync_playwright() as playwright:
         if traffic:
             break
     assert traffic, errors
-    print('cold_to_first_sample_ms', round((perf_counter()-start)*1000))
+    results['First sample (ms)'] = round((perf_counter()-start)*1000)
+    print('cold_to_first_sample_ms', results['First sample (ms)'])
     assert sample('visible')
     for hidden in [True, False]:
         page.evaluate("""hidden => {
@@ -118,7 +124,8 @@ with sync_playwright() as playwright:
         page.mouse.wheel(0, 240)
         page.wait_for_timeout(45)
     frames = sorted(page.evaluate('window.framesMs'))
-    print('scroll_frames', len(frames), 'p95_ms', round(frames[int(.95*len(frames))], 1))
+    results['Scroll P95 (ms)'] = round(frames[int(.95*len(frames))], 1)
+    print('scroll_frames', len(frames), 'p95_ms', results['Scroll P95 (ms)'])
     def exercise(name, action):
         page.evaluate('window.framesMs = []')
         action()
@@ -144,3 +151,15 @@ with sync_playwright() as playwright:
     assert disconnected.wait(5), 'connection remained after closing the panel'
     print('panel_closed', 'disconnected')
     browser.close()
+
+if os.getenv('SAMPLE'):
+    reference = Path(os.environ['RUNNER_TEMP']) / f'baseline-{nodes}.json'
+    if os.environ['SAMPLE'] == 'baseline':
+        reference.write_text(json.dumps(results))
+    else:
+        baseline = json.loads(reference.read_text())
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+            for metric, value in results.items():
+                print(f'| {nodes} | {metric} | {baseline[metric]} | {value} |', file=summary)
+        for metric, value in results.items():
+            assert value <= baseline[metric] * 1.5, (nodes, metric, baseline[metric], value)

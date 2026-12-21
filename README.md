@@ -89,4 +89,4 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 - [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
 - 原生主线在私有 Actions 编译，通过[签名任务](apps/funclash/.github/workflows/android.yaml)、[工作区校验](.github/workflows/release.yaml)和[发布任务](apps/funclash/.github/workflows/publish.yaml)交付。[发布说明](docs/funroute-private.md)列出调度命令和校验范围。
 
-可独立授权的自有贡献适用 [MIT](apps/funclash-client/LICENSE)，原生工程整体保留 [GPLv3 许可](licenses/GPL-3.0.txt)。工作区、发布脚本、API、CLI 和[嵌入式控制端](apps/funclash-client/controller/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。
+FunClash 自有代码采用 [MIT 许可](licenses/FunClash-LICENSE)。工作区、发布脚本、API、CLI 和[嵌入式控制端](apps/funclash-client/controller/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。

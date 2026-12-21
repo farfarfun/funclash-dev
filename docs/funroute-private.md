@@ -5,16 +5,16 @@
 | 模块 | 职责与许可 |
 | --- | --- |
 | funclash-dev | MIT 联合工作区、依赖锁、测试与 GitHub Actions |
-| funclash-client | GPLv3 原生工程及 MIT 多设备模块 |
+| funclash-client | 原生应用和多设备模块的自有代码采用 MIT |
 | funclash | MIT 产品清单、Android 签名和发布脚本 |
 | funclash-api、funclash-cli | MIT 服务接口、主机状态管理与命令行入口 |
 | funroute | 私有代理内核，公开工作区仅记录提交指针 |
 
-原生工程附带 [GPLv3](../licenses/GPL-3.0.txt)，分发时需核对对应源码的提供范围。原生客户端使用本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[控制端版权和许可声明](../apps/funclash-client/controller/LICENSE)。第三方代码、字体和图标遵循各自的许可。
+原生工程附带 [MIT 许可](../licenses/FunClash-LICENSE)。原生客户端使用本机服务，通过内嵌控制端以协议 v2 访问远程主机。主机上的 `funclash-service` 直接调用 FunRoute 的宿主接口。分发时须保留[控制端版权和许可声明](../apps/funclash-client/controller/LICENSE)。第三方代码、字体和图标遵循各自的许可。
 
 ## 分发前的许可核对
 
-- 原生应用整体采用 GPLv3。客户端的 MIT 文本仅适用于可独立授权的原创贡献。控制端单独保留 MIT 声明。
+- MIT 授权适用于有权按该协议授权的代码。保留上游版权声明，逐项确认已有代码的再许可权限和分发条件。
 - [原生宿主清单](../apps/funclash-client/core/Cargo.toml)直接依赖私有 FunRoute 及其 quinn-proto。交付前需要专业复核链接关系、对应源码范围、构建脚本和获取方式。公开提交指针本身不能证明已满足源码义务。
 - 按实际产物复核第三方依赖、资源和许可清单，保留审核记录。测试签名仅用于验证流程，不能证明生产签名受信任。
 

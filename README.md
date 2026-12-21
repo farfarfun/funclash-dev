@@ -4,6 +4,8 @@
 
 [下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.13.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
+[当前优化清单 #12](https://github.com/farfarfun/funclash-dev/issues/12) 从 v3.0.13 开始逐项验收，本轮不发版。见[性能对照与已知限制](docs/technical-debt.md)。
+
 [3.x 版本任务与进度](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc)按小版本跟踪开发、验收和发布。每个版本对应一条 Issue，任务清单和验证结果随开发更新。
 
 | 版本 | 任务与验收记录 |

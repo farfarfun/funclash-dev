@@ -22,7 +22,7 @@ def check(conclusion):
     }
 
     def output(command, **kwargs):
-        if command[:3] == ["gh", "auth", "token"]:
+        if command[:3] == ("gh", "auth", "token"):
             return "fixture"
         if command[0] == "git":
             return client if command[-1].endswith("funclash-client") else workspace

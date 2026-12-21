@@ -10,7 +10,7 @@ exclude = ["apps/funroute", "apps/funclash", "apps/funclash-client"]
 resolver = "3"
 
 [workspace.package]
-version = "3.0.13"
+version = "3.0.14"
 license = "MIT"
 
 [patch.crates-io]

@@ -4,6 +4,50 @@
 
 [下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.14.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
+## 系统架构
+
+原生应用可以独立运行，也可以管理其他设备。远程控制端向目标主机发送命令，代理流量由目标主机上的 FunRoute 处理。
+
+```mermaid
+flowchart TB
+  UI["原生应用 · Flutter / Riverpod"]
+  Panel["浏览器面板或应用内控制端"]
+  Panel -->|认证会话| Host["原生面板服务 · PanelHost"]
+  Host -->|允许的命令| UI
+  UI -->|桌面 RPC| Desktop["FunClashCore 子进程"]
+  UI -->|Android 平台通道| VPN["ServiceState / VPN 服务"]
+  Desktop --> Core["原生 Rust 宿主 · client/core"]
+  VPN -->|JNI| Core
+  Panel -->|WebSocket /bridge| API["独立服务 · CLI + API"]
+  API --> Service["Rust 服务 · api/service"]
+  Core --> Engine["FunRoute 引擎"]
+  Service --> Engine
+  Core -.-> Common["共享 Rust 模块 · api/common"]
+  Service -.-> Common
+```
+
+图中两条主机路径可独立部署。实线表示调用，虚线表示代码复用。每台主机管理自己的引擎实例和配置。
+
+| 仓库 | 职责与主要入口 |
+| --- | --- |
+| [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
+| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 是原生 Rust 宿主，`plugins/rust_api/` 提供配置、脚本和编辑器等本地能力。 |
+| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
+| [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
+| [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
+| [funclash](apps/funclash) | 维护产品清单、平台组装和签名工作流，发布正式下载与校验文件。 |
+
+### 运行时分工
+
+- **桌面**　Flutter 通过 `lib/core/desktop/` 管理核心子进程，并用 RPC 下发配置和查询状态。系统代理和提权操作由平台适配层处理。
+- **Android**　Flutter 提交启动或停止请求，原生 `ServiceState` 按最新意图协调 VPN 服务。服务经 JNI 调用 Rust 核心。
+- **远程控制**　原生面板通过 `lib/remote/panel_host.dart` 接入本机能力。多设备控制端通过 `controller/lib/remote/device.dart` 为每台设备维护独立会话。连接独立服务时使用[已认证的协议](https://github.com/farfarfun/funclash-api#funclash-api)，订阅数据保存在对应主机。
+- **端口**　混合代理默认使用 7890，管理面板默认使用 8818。两者分别配置。原生面板和局域网共享默认关闭。
+
+[两端共享组件与同步维护目录](docs/shared-ui.md) · [构建与私有源码边界](docs/funroute-private.md)
+
+## 版本计划
+
 [3.x 版本任务与进度](https://github.com/farfarfun/funclash-dev/issues?q=is%3Aissue+label%3Av3-roadmap+sort%3Acreated-asc)按小版本跟踪开发、验收和发布。每个版本对应一条 Issue，任务清单和验证结果随开发更新。
 
 | 版本 | 任务与验收记录 |
@@ -20,8 +64,8 @@
 | v3.0.12 | [#10 减少原生界面与控制端重复维护](https://github.com/farfarfun/funclash-dev/issues/10) |
 | v3.0.13 | [#11 大幅优化原生应用与远程面板的界面和交互](https://github.com/farfarfun/funclash-dev/issues/11) |
 | v3.0.14 | [#12 Rust 业务逻辑下沉与全平台优化](https://github.com/farfarfun/funclash-dev/issues/12) |
-
-[两端共享组件与同步维护目录](docs/shared-ui.md)
+| v3.0.15 | [#13 业务逻辑下沉、增量刷新和端口冲突处理](https://github.com/farfarfun/funclash-dev/issues/13) |
+| v3.0.16 计划 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
 
 ## 开发分支验收
 
@@ -33,9 +77,9 @@ python3 tools/assemble.py verify --platform rust
 python3 tools/assemble.py verify --platform all
 ```
 
-原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.13 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
+原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.14 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
-控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.13 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
+控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.14 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
 
 ## 原生主线的构建与下载
 
@@ -86,6 +130,6 @@ git submodule update --init .agents apps/funclash-client apps/funclash apps/func
 获得核心仓库权限的维护者可以另外执行 `git submodule update --init apps/funroute`。所有构建、测试、签名和打包均在 GitHub Actions 上执行。主仓库固定五个产品子模块的提交，按根目录 `Cargo.toml` 的版本统一打标签。
 
 - [Flutter 工作流](.github/workflows/build.yaml) 独立生成翻译、分析、测试和构建 Web 面板。
-- 原生主线在私有 Actions 编译，通过[签名任务](apps/funclash/.github/workflows/android.yaml)、[工作区校验](.github/workflows/release.yaml)和[发布任务](apps/funclash/.github/workflows/publish.yaml)交付。[发布说明](docs/funroute-private.md)列出调度命令和校验范围。
+- 原生主线在公开客户端仓库的 GitHub Actions 编译，通过[签名任务](apps/funclash/.github/workflows/android.yaml)、[工作区校验](.github/workflows/release.yaml)和[发布任务](apps/funclash/.github/workflows/publish.yaml)交付。[发布说明](docs/funroute-private.md)列出调度命令和校验范围。
 
 FunClash 自有代码采用 [MIT 许可](licenses/FunClash-LICENSE)。工作区、发布脚本、API、CLI 和[嵌入式控制端](apps/funclash-client/controller/LICENSE)采用 MIT 许可。FunRoute 保持私有。第三方组件遵循各自的许可。

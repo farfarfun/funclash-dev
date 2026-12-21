@@ -1707,11 +1707,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "funclash-common"
+version = "3.0.13"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "funclash-service"
 version = "3.0.13"
 dependencies = [
  "anyhow",
  "digest_auth",
+ "funclash-common",
  "funroute",
  "http",
  "rand 0.9.5",

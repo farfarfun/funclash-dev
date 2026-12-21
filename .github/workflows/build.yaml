@@ -1,13 +1,51 @@
 name: Flutter panel
 on:
   workflow_dispatch:
+    inputs:
+      rust:
+        description: Verify the pinned Rust hosts with a temporary engine grant
+        type: boolean
+        default: false
   push:
     branches: [master, 'feature/**']
 permissions:
   contents: read
 
 jobs:
+  rust:
+    if: inputs.rust && github.repository == 'farfarfun/funclash-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 apps/funclash-client apps/funclash-api apps/funclash-cli
+      - name: Fetch pinned engine
+        env:
+          ARCHIVE: ${{ secrets.FUNROUTE_SOURCE_URL }}
+        run: |
+          set -euo pipefail
+          engine=$(git rev-parse HEAD:apps/funroute)
+          [[ $ARCHIVE == "https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/$engine?"* ]]
+          mkdir -p apps/funroute
+          curl --silent --fail --proto '=https' --retry 2 "$ARCHIVE" | tar -xz --strip-components=1 -C apps/funroute 2>/dev/null
+          test -s apps/funroute/Cargo.toml
+      - name: Test shared routing and probes
+        run: cargo test --locked -p funclash-common
+      - name: Test service and host
+        run: |
+          check_host() {
+            if ! cargo test --locked "$@" >"$RUNNER_TEMP/host.log" 2>&1; then
+              grep -Eo '^error\[E[0-9]+\]|^test [a-zA-Z0-9_:]+ \.\.\. FAILED' "$RUNNER_TEMP/host.log" || true
+              exit 1
+            fi
+            grep '^test result:' "$RUNNER_TEMP/host.log"
+          }
+          check_host -p funclash-service -p funclash-api
+          check_host --manifest-path apps/funclash-client/core/Cargo.toml
   client:
+    if: ${{ !inputs.rust }}
     runs-on: ubuntu-latest
     defaults:
       run:

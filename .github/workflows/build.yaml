@@ -18,8 +18,8 @@ jobs:
         working-directory: .
         run: |
           git submodule update --init apps/funclash-client
-          grep -q '^Copyright (c) ' apps/funclash-client/controller/LICENSE
-          diff -u <(grep -v '^Copyright (c) ' LICENSE) <(grep -v '^Copyright (c) ' apps/funclash-client/controller/LICENSE)
+          grep -q '^Copyright (c) ' licenses/Controller-LICENSE
+          diff -u <(grep -v '^Copyright (c) ' LICENSE) <(grep -v '^Copyright (c) ' licenses/Controller-LICENSE)
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.47.6'
@@ -35,7 +35,7 @@ jobs:
       - run: flutter test
       - run: |
           flutter build web --release --no-web-resources-cdn
-          cp LICENSE build/web/
+          cp "$GITHUB_WORKSPACE/licenses/Controller-LICENSE" build/web/LICENSE
           cd build/web && zip -qr ../../panel.zip .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

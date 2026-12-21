@@ -42,7 +42,7 @@ jobs:
           curl --silent --fail --proto '=https' --retry 2 "$ARCHIVE" | tar -xz --strip-components=1 -C apps/funroute 2>/dev/null
           test -s apps/funroute/Cargo.toml
       - name: Test shared routing and probes
-        run: cargo test --locked -p funclash-common
+        run: cargo test --locked -p funclash-common -- --show-output
       - name: Test service and host
         run: |
           check_host() {

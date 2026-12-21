@@ -38,7 +38,7 @@ with sync_playwright() as playwright:
                 page.wait_for_timeout(850)
             page.screenshot(path=output/f'{width}-{name}.png')
         if width == 1280:
-            page.mouse.click(365, 144 if candidate else 270)
+            page.mouse.click(365, 144)
             page.wait_for_timeout(1100)
             page.screenshot(path=output/'1280-devices.png')
         assert not errors, errors

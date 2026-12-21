@@ -1,4 +1,4 @@
-"""Replay a 5,000-node Web session against a built controller in Chromium."""
+"""Replay a large Web session against a built controller in Chromium."""
 import asyncio
 import json
 import os
@@ -10,6 +10,11 @@ from aiohttp import web
 from playwright.sync_api import sync_playwright
 
 from preview import frame, serve
+
+
+nodes = int(os.getenv('NODES', '5000'))
+assert nodes in (5000, 10000, 20000)
+print('node_count', nodes)
 
 
 async def bridge(request):
@@ -31,7 +36,7 @@ async def bridge(request):
             if 'watchTraffic' in payload:
                 watching = payload['watchTraffic']
             else:
-                for response in frame(message.data, 500):
+                for response in frame(message.data, nodes // 10):
                     await ws.send_str(response)
     finally:
         task.cancel()
@@ -97,7 +102,7 @@ with sync_playwright() as playwright:
         count = sample('hidden' if hidden else 'resumed')
         if not hidden:
             assert count
-        elif os.getenv('CANDIDATE') == os.path.basename(os.getcwd()):
+        else:
             assert count == 0, watches
     page.mouse.click(120, 123)
     page.wait_for_timeout(1000)
@@ -125,14 +130,14 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(500)
     tabs = dict(x=243, y=103, width=180, height=12)
     before = page.screenshot(clip=tabs)
-    second_tab = 390 if os.getenv('CANDIDATE') == os.path.basename(os.getcwd()) else 345
+    second_tab = 390
     exercise('switch_group', lambda: page.mouse.click(second_tab, 88))
     assert page.screenshot(clip=tabs) != before, 'tab did not change'
     cards = dict(x=235, y=130, width=800, height=350)
     page.mouse.click(1152, 32)
     page.wait_for_timeout(700)
     before = page.screenshot(clip=cards)
-    exercise('search', lambda: page.keyboard.type('Frankfurt 500'))
+    exercise('search', lambda: page.keyboard.type(f'Frankfurt {nodes // 10}'))
     assert page.screenshot(clip=cards) != before, 'search did not change cards'
     assert not errors, errors
     page.close()

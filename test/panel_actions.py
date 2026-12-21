@@ -70,18 +70,14 @@ with sync_playwright() as playwright:
     capture('updated')
     assert any(method == 'panel.updateSubscription' for method, _ in calls)
     click(100, 80)
-    click(*(600, 120) if candidate else (90, 772))
+    click(600, 120)
     assert ('panel.setRunning', False) in calls
     print('Selected node, updated subscriptions and stopped the session')
     page.goto('about:blank')
     page.goto(f'http://127.0.0.1:{port}/#token=empty')
     page.wait_for_timeout(5000)
     capture('empty')
-    if candidate:
-        click(1175, 116)
-    else:
-        click(100, 122)
-        click(740, 468)
+    click(1175, 116)
     capture('add')
     click(1020, 115)
     capture('link')

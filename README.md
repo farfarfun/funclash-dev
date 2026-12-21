@@ -77,9 +77,11 @@ python3 tools/assemble.py verify --platform rust
 python3 tools/assemble.py verify --platform all
 ```
 
+原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.15 基线保留 Flutter 3.47.6。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
+
 原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.14 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
-控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.14 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
+控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.15 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
 
 ## 原生主线的构建与下载
 
@@ -92,7 +94,9 @@ python3 tools/assemble.py build --platform checks
 python3 tools/assemble.py build --platform release
 ```
 
-`release` 构建完整发布清单。正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
+`release` 构建完整发布清单。矩阵内由检查任务生成一次桌面面板，五个桌面目标核对提交和 SHA-256 后复用。打包或上传失败时，若产品输入和客户端提交保持不变，使用 `python3 tools/assemble.py retry 运行编号 --platform release` 重跑失败项。开发分支的整组验证使用 `--platform all`。仅在同一运行的其他产物仍有效时使用重跑。
+
+正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
 
 - 单平台验证 APK 使用 `.dev` 包名和构建机测试签名。桌面预览保留原生应用标识，测试时请使用隔离的用户环境，以免影响已有配置。
 - 客户端从 `lib/main.dart` 启动。`android/`、`windows/`、`linux/`、`macos/`、`plugins/` 和 `platform/` 随客户端提交。`core/` 直接引用工作区的 FunRoute 和共享路由模块。

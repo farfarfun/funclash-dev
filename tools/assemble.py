@@ -38,7 +38,7 @@ def signed_url(url):
     return link
 
 
-def build(platform, verify=False):
+def build(platform, verify=False, retry=None):
     branch = "feature/next" if verify else "master"
     rust = verify and platform == "rust"
     if verify and platform not in ("rust", "all", "checks", "android-arm", "android-arm64", "android-x64",
@@ -48,11 +48,25 @@ def build(platform, verify=False):
     head = output("git", "rev-parse", "HEAD")
     if api(f"funclash-dev/commits/{branch}")["sha"] != head:
         raise SystemExit("Push the reviewed workspace first")
-    if api(f"funclash-client/commits/{branch}")["sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
+    client = output("git", "rev-parse", "HEAD:apps/funclash-client")
+    if api(f"funclash-client/commits/{branch}")["sha"] != client:
         raise SystemExit("Client workflow revision differs")
+    if retry:
+        previous = api(f"funclash-client/actions/runs/{retry}")
+        workspace = previous["display_title"].rpartition(" ")[2]
+        if (previous["path"] != ".github/workflows/native-build.yaml"
+                or previous["event"] != "workflow_dispatch" or previous["head_branch"] != branch
+                or previous["head_sha"] != client
+                or previous["conclusion"] != "failure"
+                or previous["display_title"] != f"Native {platform} · {workspace}"
+                or not re.fullmatch("[0-9a-f]{40}", workspace)):
+            raise SystemExit("Expected a failed matrix with the reviewed workflow revision")
+        subprocess.run(["git", "merge-base", "--is-ancestor", workspace, head], check=True)
+        subprocess.run(["git", "diff", "--quiet", workspace, head, "--", "apps", "Cargo.toml",
+                        "Cargo.lock", "tools/check_bundle.py"], check=True)
     secret = "FUNROUTE_SOURCE_URL"
     if platform != "checks":
-        if verify and any(entry["name"] == secret for entry in api(repo.split("/")[1] + "/actions/secrets")["secrets"]):
+        if any(entry["name"] == secret for entry in api(repo.split("/")[1] + "/actions/secrets")["secrets"]):
             raise SystemExit("An engine validation is already in progress")
         engine = output("git", "rev-parse", "HEAD:apps/funroute")
         link = signed_url(f"https://api.github.com/repos/farfarfun/funroute/tarball/{engine}")
@@ -62,14 +76,21 @@ def build(platform, verify=False):
     try:
         workflow = "build.yaml" if rust else "native-build.yaml"
         fields = ["-f", "rust=true"] if rust else ["-f", f"workspace={head}", "-f", f"platform={platform}"]
-        url = output("gh", "workflow", "run", workflow, "-R", repo, "--ref", branch, *fields)
+        if retry:
+            subprocess.run(["gh", "run", "rerun", str(retry), "--failed", "-R", repo], check=True)
+            url = previous["html_url"]
+        else:
+            url = output("gh", "workflow", "run", workflow, "-R", repo, "--ref", branch, *fields)
         print(url, flush=True)
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
             for _ in range(60):
                 time.sleep(5)
-                jobs = api(f"{repo.split('/')[1]}/actions/runs/{run}/jobs")["jobs"]
-                if verify:
+                path = f"{repo.split('/')[1]}/actions/runs/{run}"
+                if retry:
+                    path += f"/attempts/{previous['run_attempt'] + 1}"
+                jobs = api(path + "/jobs")["jobs"]
+                if verify and not retry:
                     expected = 8 if platform == "all" else 1
                     fetches = [step for job in jobs for step in job.get("steps", [])
                                if step["name"] in ("Fetch pinned engine", "Fetch the pinned engine for packaging")]
@@ -102,7 +123,7 @@ def share(repo, secret, product, source="funclash-client"):
 
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["verify", "build", "android", "release", "publish"])
+parser.add_argument("target", choices=["verify", "build", "retry", "android", "release", "publish"])
 parser.add_argument("run", type=int, nargs="?")
 parser.add_argument("--platform", default="checks")
 parser.add_argument("--android", type=int)
@@ -112,6 +133,11 @@ if args.target in ("build", "verify"):
     raise SystemExit(0)
 if not args.run:
     parser.error("a workflow run ID is required")
+if args.target == "retry":
+    if args.platform not in ("all", "release") or args.run <= 0:
+        parser.error("retry requires --platform all or release and a positive run ID")
+    build(args.platform, verify=args.platform == "all", retry=args.run)
+    raise SystemExit(0)
 if args.target == "publish":
     repo = "farfarfun/funclash"
     source = f"funclash-dev/actions/runs/{args.run}"

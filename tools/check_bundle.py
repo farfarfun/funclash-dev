@@ -50,6 +50,12 @@ def check(path):
             for entry in archive:
                 if entry.isfile():
                     notices |= inspect(entry.name, lambda: archive.extractfile(entry).read())
+    elif path.suffix == ".app" and path.is_file():
+        with zipfile.ZipFile(path) as archive:
+            if sorted(archive.namelist()) != ["entry-default.hap", "pac.json", "pack.info"]:
+                raise SystemExit("Unexpected HarmonyOS bundle contents")
+            check_zip(BytesIO(archive.read("entry-default.hap")))
+        notices = True
     elif path.suffix in {".zip", ".apk", ".hap"}:
         check_zip(path)
         notices = True

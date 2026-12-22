@@ -42,7 +42,7 @@ flowchart TB
 
 - **桌面**　Flutter 通过 `lib/core/desktop/` 管理核心子进程，并用 RPC 下发配置和查询状态。系统代理和提权操作由平台适配层处理。
 - **Android**　Flutter 提交启动或停止请求，原生 `ServiceState` 按最新意图协调 VPN 服务。服务经 JNI 调用 Rust 核心。
-- **HarmonyOS**　[独立 HAP 工程](apps/funclash-client/harmony/README.md)与 `controller/` 共用客户端提交。连接后加载本地 Flutter Web 面板，经同源 WSS 管理远程主机。当前不接管手机流量。[HAP 工作流](https://github.com/farfarfun/funclash-client/actions/workflows/harmony.yaml) 独立构建未签名包。正式版在五个原生目标之外，随首批附件提供 HAP 直链和校验摘要。
+- **HarmonyOS**　[独立 HAP 工程](apps/funclash-client/harmony/README.md)与 `controller/` 共用客户端提交。连接后加载本地 Flutter Web 面板，经同源 WSS 管理远程主机。当前不接管手机流量。[HAP 工作流](https://github.com/farfarfun/funclash-client/actions/workflows/harmony.yaml) 独立构建未签名包。产品仓库签署 HAP 和 APP，核对证书链与 AppGallery 发布 Profile 后，随首批附件提供签名 HAP 直链和校验摘要。手机安装仍需华为分发渠道。
 - **远程控制**　原生面板通过 `lib/remote/panel_host.dart` 接入本机能力。多设备控制端通过 `controller/lib/remote/device.dart` 为每台设备维护独立会话。连接独立服务时使用[已认证的协议](https://github.com/farfarfun/funclash-api#funclash-api)，订阅数据保存在对应主机。
 - **端口**　混合代理默认使用 7890，管理面板默认使用 8818。两者分别配置。原生面板和局域网共享默认关闭。
 

@@ -2,6 +2,10 @@ name: Flutter panel
 on:
   workflow_dispatch:
     inputs:
+      harmony:
+        description: Cross-compile the local Rust service for HarmonyOS ARM64
+        type: boolean
+        default: false
       soak:
         description: Run ten minutes of live connection churn with the Rust host tests
         type: boolean
@@ -50,7 +54,11 @@ jobs:
           mkdir -p apps/funroute
           curl --silent --fail --proto '=https' --retry 2 "$ARCHIVE" | tar -xz --strip-components=1 -C apps/funroute 2>/dev/null
           test -s apps/funroute/Cargo.toml
+      - name: Compile HarmonyOS service
+        if: inputs.harmony
+        run: bash tools/harmony-core.sh
       - name: Review public Rust dependency licenses across locked targets
+        if: ${{ !inputs.harmony }}
         working-directory: apps/funclash-client
         run: |
           set -euo pipefail
@@ -65,8 +73,10 @@ jobs:
           jq -rs 'unique_by(.id)[] | select(.license == "license-file") | ["License file", .name, .version] | @tsv' "$report"
           jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
       - name: Test shared routing and probes
+        if: ${{ !inputs.harmony }}
         run: cargo test --locked -p funclash-common -- --show-output
       - name: Test service and host
+        if: ${{ !inputs.harmony }}
         run: |
           check_host() {
             if ! cargo test --locked "$@" >"$RUNNER_TEMP/host.log" 2>&1; then

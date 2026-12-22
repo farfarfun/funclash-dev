@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+target=aarch64-unknown-linux-ohos
+rustup target add "$target"
+image=$(grep -oE 'ghcr.io/dalongzhuazi/harmonyos-ci@sha256:[0-9a-f]{64}' apps/funclash-client/.github/workflows/harmony.yaml)
+docker pull "$image" >/dev/null
+native=$(docker run --rm --network none "$image" bash -c 'find / -type d -path "*/native/llvm/bin" 2>/dev/null | head -1')
+test -n "$native"
+container=$(docker create "$image")
+trap 'docker rm "$container" >/dev/null' EXIT
+sdk="$RUNNER_TEMP/native"
+docker cp "$container:${native%/llvm/bin}" "$sdk"
+bin="$sdk/llvm/bin"
+for compiler in clang clang++; do
+  printf '#!/bin/sh\nexec "%s" --target=aarch64-linux-ohos --sysroot="%s" "$@"\n' "$bin/$compiler" "$sdk/sysroot" > "$RUNNER_TEMP/$compiler"
+  chmod +x "$RUNNER_TEMP/$compiler"
+done
+export CC_aarch64_unknown_linux_ohos="$RUNNER_TEMP/clang"
+export CXX_aarch64_unknown_linux_ohos="$RUNNER_TEMP/clang++"
+export AR_aarch64_unknown_linux_ohos="$bin/llvm-ar"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER="$CC_aarch64_unknown_linux_ohos"
+export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos="$sdk/build/cmake/ohos.toolchain.cmake"
+log="$RUNNER_TEMP/ohos-build.log"
+if ! cargo rustc --locked --target "$target" -p funclash-api --crate-type cdylib >"$log" 2>&1; then
+  grep -E '^error(\[E[0-9]+\])?:|CMake Error|ld.lld: error:|fatal error:' "$log" | sed -E 's@/[^ ]+@<path>@g' | head -25 || true
+  exit 1
+fi
+lib="target/$target/debug/libfunclash_api.so"
+readelf -h "$lib" | grep 'Machine:.*AArch64'
+readelf -d "$lib" | grep NEEDED

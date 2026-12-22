@@ -27,4 +27,6 @@ if ! cargo rustc --locked --target "$target" -p funclash-api --crate-type cdylib
 fi
 lib="target/$target/debug/libfunclash_api.so"
 readelf -h "$lib" | grep 'Machine:.*AArch64'
+readelf --dyn-syms -W "$lib" | grep -E " funclash_open$"
+readelf --dyn-syms -W "$lib" | grep -E " funclash_close$"
 readelf -d "$lib" | grep NEEDED

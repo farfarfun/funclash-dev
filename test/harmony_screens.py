@@ -29,7 +29,7 @@ output = Path("../screens")
 output.mkdir(exist_ok=True)
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
-    for device, width, height, scale in [("phone", 400, 864, 3), ("tablet", 1280, 800, 2)]:
+    for device, width, height, scale in [("phone", 360, 640, 3), ("tablet", 1280, 800, 1.5)]:
         tablet = device == "tablet"
         page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale,
                                 color_scheme="light" if tablet else "dark", locale="zh-CN")
@@ -39,11 +39,12 @@ with sync_playwright() as playwright:
         page.wait_for_timeout(8000)
         for i, name in enumerate(["dashboard", "proxies", "profiles", "tools"]):
             if i:
-                x, y = (120, [0, 123, 168, 255][i]) if tablet else (60 + 69 * i, height - 54)
+                x, y = (120, [0, 123, 168, 255][i]) if tablet else (51 + 61 * i, height - 54)
                 page.mouse.click(x, y)
                 page.wait_for_timeout(900)
             if i == 1:
-                page.mouse.click(width - 52, height - (50 if tablet else 55))
+                x, y = (width - 52, height - 50) if tablet else (width - 85, 32)
+                page.mouse.click(x, y)
                 page.wait_for_timeout(900)
             page.mouse.move(1, 1)
             page.wait_for_timeout(750)

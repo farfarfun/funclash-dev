@@ -20,6 +20,7 @@ export CXX_aarch64_unknown_linux_ohos="$RUNNER_TEMP/clang++"
 export AR_aarch64_unknown_linux_ohos="$bin/llvm-ar"
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER="$CC_aarch64_unknown_linux_ohos"
 export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos="$sdk/build/cmake/ohos.toolchain.cmake"
+"$CC_aarch64_unknown_linux_ohos" -fPIC -c apps/funclash-client/harmony/local/host.c -o "$RUNNER_TEMP/host.o"
 log="$RUNNER_TEMP/ohos-build.log"
 if ! cargo rustc --locked --target "$target" -p funclash-api --crate-type cdylib >"$log" 2>&1; then
   grep -E '^error(\[E[0-9]+\])?:|CMake Error|ld.lld: error:|fatal error:' "$log" | sed -E 's@/[^ ]+@<path>@g' | head -25 || true
@@ -33,5 +34,5 @@ readelf -d "$lib" | grep NEEDED
 mkdir -p native
 "$bin/llvm-strip" --strip-all "$lib" -o native/libfunclash_api.so
 "$CC_aarch64_unknown_linux_ohos" -fPIC -shared -Wl,-z,defs -Wl,-soname,libfunclash.so \
-  apps/funclash-client/harmony/local/host.c -Lnative -lfunclash_api -lace_napi.z -o native/libfunclash.so
+  "$RUNNER_TEMP/host.o" -Lnative -lfunclash_api -lace_napi.z -o native/libfunclash.so
 readelf -d native/libfunclash.so | grep 'Shared library: \[libfunclash_api.so\]'

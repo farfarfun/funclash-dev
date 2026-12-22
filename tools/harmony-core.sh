@@ -2,7 +2,7 @@
 set -euo pipefail
 target=aarch64-unknown-linux-ohos
 rustup target add "$target"
-image=$(grep -oE 'ghcr.io/dalongzhuazi/harmonyos-ci@sha256:[0-9a-f]{64}' apps/funclash-client/.github/workflows/harmony.yaml)
+image=$(grep -oE 'ghcr.io/dalongzhuazi/harmonyos-ci@sha256:[0-9a-f]{64}' apps/funclash-client/harmony/assemble.sh)
 docker pull "$image" >/dev/null
 native=$(docker run --rm --network none "$image" bash -c 'find / -type d -path "*/native/llvm/bin" 2>/dev/null | head -1')
 test -n "$native"
@@ -30,3 +30,8 @@ readelf -h "$lib" | grep 'Machine:.*AArch64'
 readelf --dyn-syms -W "$lib" | grep -E " funclash_open$"
 readelf --dyn-syms -W "$lib" | grep -E " funclash_close$"
 readelf -d "$lib" | grep NEEDED
+mkdir -p native
+"$bin/llvm-strip" --strip-all "$lib" -o native/libfunclash_api.so
+"$CC_aarch64_unknown_linux_ohos" -fPIC -shared -Wl,-z,defs -Wl,-soname,libfunclash.so \
+  apps/funclash-client/harmony/local/host.c -Lnative -lfunclash_api -lace_napi.z -o native/libfunclash.so
+readelf -d native/libfunclash.so | grep 'Shared library: \[libfunclash_api.so\]'

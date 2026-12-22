@@ -20,6 +20,7 @@ on:
       - 'test/assembly_retry.py'
       - 'tools/assemble.py'
       - 'tools/deliver.py'
+      - 'tools/check_bundle.py'
       - 'LICENSE'
 permissions:
   contents: read
@@ -102,7 +103,8 @@ jobs:
           flutter build web --release --no-web-resources-cdn
           find build/web -type f \( -name "*.map" -o -name "*.symbols" \) -delete
           cat NOTICE LICENSE > build/web/LICENSE
-          cd build/web && zip -qr ../../panel.zip .
+          (cd build/web && zip -qr ../../panel.zip .)
+          python3 "$GITHUB_WORKSPACE/tools/check_bundle.py" panel.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: flutter-panel

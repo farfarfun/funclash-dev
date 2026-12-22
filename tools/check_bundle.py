@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+import gzip
 import sys
 import tarfile
 import zipfile
@@ -16,35 +17,50 @@ PRIVATE = {".git", ".env", "local.properties", "key.properties", "id_rsa", "id_e
 
 def inspect(name, read):
     path = PurePosixPath(name.replace("\\", "/").lower())
-    if (path.suffix in BLOCKED or PRIVATE.intersection(path.parts)
+    if (path.is_absolute() or ".." in path.parts or path.suffix in BLOCKED or PRIVATE.intersection(path.parts)
             or any(part.endswith(".dsym") for part in path.parts)):
         raise SystemExit(f"Unexpected source, symbol or credential file ({path.suffix})")
     if path.suffix == ".zip":
-        check_zip(BytesIO(read()))
+        check_zip(BytesIO(read()), require_notices=path.name == "panel.zip")
     if path.suffix == ".pem" and b"PRIVATE KEY-----" in read():
         raise SystemExit("Unexpected private key")
+    if path.parent.name in {"assets", "flutter_assets"} and path.name in {"notices", "notices.z"}:
+        content = read()
+        if path.name == "notices.z":
+            content = gzip.decompress(content)
+        if b"copyright" not in content.lower():
+            raise SystemExit("Invalid Flutter third-party notices")
+        return True
+    return False
 
 
-def check_zip(source):
+def check_zip(source, require_notices=True):
+    notices = False
     with zipfile.ZipFile(source) as archive:
         for entry in archive.infolist():
-            inspect(entry.filename, lambda: archive.read(entry))
+            notices |= inspect(entry.filename, lambda: archive.read(entry))
+    if require_notices and not notices:
+        raise SystemExit("Missing Flutter third-party notices")
 
 
 def check(path):
+    notices = False
     if path.name.endswith(".tar.gz"):
         with tarfile.open(path, "r:gz") as archive:
             for entry in archive:
                 if entry.isfile():
-                    inspect(entry.name, lambda: archive.extractfile(entry).read())
+                    notices |= inspect(entry.name, lambda: archive.extractfile(entry).read())
     elif path.suffix in {".zip", ".apk"}:
         check_zip(path)
+        notices = True
     elif path.is_dir():
         for entry in path.rglob("*"):
             if entry.is_file() and not entry.is_symlink():
-                inspect(entry.relative_to(path).as_posix(), entry.read_bytes)
+                notices |= inspect(entry.relative_to(path).as_posix(), entry.read_bytes)
     else:
         raise SystemExit("Unknown package format")
+    if not notices:
+        raise SystemExit("Missing Flutter third-party notices")
     print(f"Checked package contents of {path.name}")
 
 
@@ -55,5 +71,7 @@ if __name__ == "__main__":
         except SystemExit:
             continue
         raise AssertionError(example)
+    assert inspect("flutter_assets/NOTICES.Z", lambda: gzip.compress(b"Copyright fixture"))
+    assert not inspect("other/NOTICES", bytes)
     for filename in sys.argv[1:]:
         check(Path(filename))

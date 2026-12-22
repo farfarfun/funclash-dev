@@ -29,7 +29,7 @@ output = Path("../screens")
 output.mkdir(exist_ok=True)
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
-    for device, width, height, scale in [("phone", 360, 640, 3), ("tablet", 1280, 800, 1.5)]:
+    for device, width, height, scale in [("phone", 360, 640, 3), ("tablet", 1280, 720, 1.5)]:
         tablet = device == "tablet"
         page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale,
                                 color_scheme="light" if tablet else "dark", locale="zh-CN")

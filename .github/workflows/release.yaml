@@ -1,7 +1,12 @@
 name: Verify release files
+run-name: Collect ${{ inputs.batch }} · ${{ inputs.workspace }}
 on:
   workflow_dispatch:
     inputs:
+      batch:
+        type: choice
+        options: [base, windows-x64, macos-arm64, macos-x64]
+        required: true
       desktop:
         description: SHA-256 of verified native desktop packages
         required: true
@@ -10,10 +15,12 @@ on:
         required: true
       android:
         description: SHA-256 of the signed Android artifact
-        required: true
+        required: false
 permissions:
   contents: read
   actions: read
+env:
+  BATCH: ${{ inputs.batch }}
 jobs:
   collect:
     if: github.ref_type == 'tag'
@@ -46,15 +53,20 @@ jobs:
         run: |
           bash apps/funclash/receive.sh "$SHA256" dist
           { git ls-tree HEAD apps/; echo "$WORKSPACE funclash-dev"; } | diff -u - dist/commits.txt
+          if [[ "$BATCH" != base ]]; then
+            (cd dist && sha256sum --strict -c SHA256SUMS && rm SHA256SUMS)
+          fi
       - name: Import signed Android packages
+        if: inputs.batch == 'base'
         env:
           PRODUCT_URL: ${{ secrets.FUNCLASH_SIGNED_URL }}
           SHA256: ${{ inputs.android }}
         run: bash apps/funclash/receive.sh "$SHA256" dist
       - name: Verify asset list and generate checksums
         run: |
+          shopt -s nullglob
           python3 tools/check_bundle.py dist/*.apk dist/*.zip dist/*.tar.gz
-          python3 apps/funclash/products.py files > "$RUNNER_TEMP/expected"
+          python3 apps/funclash/products.py files --batch "$BATCH" > "$RUNNER_TEMP/expected"
           mapfile -t expected < "$RUNNER_TEMP/expected"
           cd dist
           diff -u <(printf '%s\n' "${expected[@]}" | sort) <(ls -1A | sort)
@@ -71,6 +83,7 @@ jobs:
           if-no-files-found: error
 
   verify-images:
+    if: startsWith(inputs.batch, 'macos-')
     needs: collect
     runs-on: macos-26
     steps:
@@ -81,7 +94,7 @@ jobs:
         with:
           name: release-files
           path: dist
-      - name: Inspect both read-only disk images
+      - name: Inspect the read-only disk image
         run: |
           mount="$RUNNER_TEMP/funclash"
           for image in dist/*.dmg; do

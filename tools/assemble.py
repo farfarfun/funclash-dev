@@ -38,6 +38,9 @@ def signed_url(url):
     return link
 
 
+SUPPLEMENTS = ("windows-x64", "macos-arm64", "macos-x64")
+
+
 def build(platform, verify=False, retry=None):
     branch = "feature/next" if verify else "master"
     rust = verify and platform == "rust"
@@ -51,6 +54,8 @@ def build(platform, verify=False, retry=None):
     client = output("git", "rev-parse", "HEAD:apps/funclash-client")
     if api(f"funclash-client/commits/{branch}")["sha"] != client:
         raise SystemExit("Client workflow revision differs")
+    if platform.startswith("release-") and (not retry or platform[8:] not in SUPPLEMENTS):
+        raise SystemExit("Invalid supplemental platform")
     if retry:
         previous = api(f"funclash-client/actions/runs/{retry}")
         workspace = previous["display_title"].rpartition(" ")[2]
@@ -80,7 +85,15 @@ def build(platform, verify=False, retry=None):
             subprocess.run(["gh", "run", "rerun", str(retry), "--failed", "-R", repo], check=True)
             url = previous["html_url"]
         else:
-            url = output("gh", "workflow", "run", workflow, "-R", repo, "--ref", branch, *fields)
+            dispatch = ("gh", "workflow", "run", workflow, "-R", repo, "--ref", branch)
+            url = output(*dispatch, *fields)
+            if platform == "release":
+                base = url.rsplit("/", 1)[-1]
+                print("base", url, flush=True)
+                for target in SUPPLEMENTS:
+                    extra = output(*dispatch, "-f", f"workspace={head}", "-f", f"platform=release-{target}",
+                                   "-f", f"panel={base}")
+                    print(target, extra, flush=True)
         print(url, flush=True)
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
@@ -134,8 +147,8 @@ if args.target in ("build", "verify"):
 if not args.run:
     parser.error("a workflow run ID is required")
 if args.target == "retry":
-    if args.platform not in ("all", "release") or args.run <= 0:
-        parser.error("retry requires --platform all or release and a positive run ID")
+    if args.platform not in ("all", "release", *("release-" + t for t in SUPPLEMENTS)) or args.run <= 0:
+        parser.error("retry requires a valid matrix or release batch and a positive run ID")
     build(args.platform, verify=args.platform == "all", retry=args.run)
     raise SystemExit(0)
 if args.target == "publish":
@@ -151,10 +164,14 @@ if args.target == "publish":
     raise SystemExit(0)
 
 run = api(f"funclash-client/actions/runs/{args.run}")
+batch = args.platform if args.platform != "checks" else "base"
+if batch not in ("base", *SUPPLEMENTS) or (args.target == "android" and batch != "base"):
+    parser.error("Unexpected release batch")
+platform = "release" if batch == "base" else "release-" + batch
 workspace = run["display_title"].split()[-1]
 if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "workflow_dispatch"
         or run["head_branch"] != "master" or run["conclusion"] != "success"
-        or run["display_title"] != f"Native release · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
+        or run["display_title"] != f"Native {platform} · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
     raise SystemExit("Expected a successful native release build")
 if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
     raise SystemExit("Client workflow revision differs")
@@ -172,22 +189,28 @@ ref = "master"
 if args.target == "android":
     fields["sha256"] = share(repo, "FUNCLASH_ANDROID_URL", artifacts["native-android"])
 else:
-    if not args.android:
-        parser.error("release requires --android")
+    if (batch == "base") != bool(args.android):
+        parser.error("Only the first release batch requires --android")
+    fields["batch"] = batch
     with open("Cargo.toml", "rb") as manifest:
         ref = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
     if api(f"funroute/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
         raise SystemExit("Private product tag mismatch")
     if api(f"funclash-dev/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD"):
         raise SystemExit("Workspace tag mismatch")
-    signed = api(f"funclash/actions/runs/{args.android}")
-    if (signed["path"] != ".github/workflows/android.yaml" or signed["conclusion"] != "success"
-            or signed["head_sha"] != assembly or signed["display_title"] != f"Android native · {workspace}"):
-        raise SystemExit("Unexpected Android signing run")
-    files = api(f"funclash/actions/runs/{args.android}/artifacts")["artifacts"]
-    apk = next(item for item in files if item["name"] == "android-signed")
-    fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", artifacts["native-desktop"])
-    fields["android"] = share(repo, "FUNCLASH_SIGNED_URL", apk, "funclash")
+    if batch == "base":
+        signed = api(f"funclash/actions/runs/{args.android}")
+        if (signed["path"] != ".github/workflows/android.yaml" or signed["conclusion"] != "success"
+                or signed["head_sha"] != assembly or signed["display_title"] != f"Android native · {workspace}"):
+            raise SystemExit("Unexpected Android signing run")
+        files = api(f"funclash/actions/runs/{args.android}/artifacts")["artifacts"]
+        apk = next(item for item in files if item["name"] == "android-signed")
+        desktop = artifacts["native-desktop"]
+        fields["android"] = share(repo, "FUNCLASH_SIGNED_URL", apk, "funclash")
+    else:
+        platform, arch = batch.split("-")
+        desktop = artifacts[f"FunClash-{ref[1:]}-{platform}-native-{arch}"]
+    fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", desktop)
 command = ["gh", "workflow", "run", args.target + ".yaml", "-R", repo, "--ref", ref]
 for field, value in fields.items():
     command.extend(["-f", f"{field}={value}"])

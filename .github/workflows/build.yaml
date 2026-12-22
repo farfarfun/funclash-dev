@@ -70,7 +70,8 @@ jobs:
       - name: Check out only the Flutter client
         working-directory: .
         run: |
-          git submodule update --init apps/funclash-client
+          git submodule update --init apps/funclash-client apps/funclash
+          python3 apps/funclash/test_publish.py
           grep -q '^Copyright (c) ' apps/funclash-client/controller/LICENSE
           diff -u <(grep -v '^Copyright (c) ' LICENSE) <(grep -v '^Copyright (c) ' apps/funclash-client/controller/LICENSE)
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2

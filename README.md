@@ -32,7 +32,7 @@ flowchart TB
 | --- | --- |
 | [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
 | [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 是原生 Rust 宿主，`plugins/rust_api/` 提供配置、脚本和编辑器等本地能力。 |
-| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
+| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
 | [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
 | [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
 | [funclash](apps/funclash) | 维护产品清单、平台组装和签名工作流，发布正式下载与校验文件。 |
@@ -66,6 +66,7 @@ flowchart TB
 | v3.0.14 | [#12 Rust 业务逻辑下沉与全平台优化](https://github.com/farfarfun/funclash-dev/issues/12) |
 | v3.0.15 | [#13 业务逻辑下沉、增量刷新和端口冲突处理](https://github.com/farfarfun/funclash-dev/issues/13) |
 | v3.0.16 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
+| v3.0.17 开发中 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
 
 ## 开发分支验收
 
@@ -79,7 +80,7 @@ python3 tools/assemble.py verify --platform all
 
 原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.15 基线保留 Flutter 3.47.6。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
 
-原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.15 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
+原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.16 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
 控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.15 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
 
@@ -94,7 +95,7 @@ python3 tools/assemble.py build --platform checks
 python3 tools/assemble.py build --platform release
 ```
 
-`release` 构建完整发布清单。矩阵内由检查任务生成一次桌面面板，五个桌面目标核对提交和 SHA-256 后复用。打包或上传失败时，若产品输入和客户端提交保持不变，使用 `python3 tools/assemble.py retry 运行编号 --platform release` 重跑失败项。开发分支的整组验证使用 `--platform all`。仅在同一运行的其他产物仍有效时使用重跑。
+`release` 同时调度首批 Android 和 Linux、Windows x64、macOS ARM64 和 macOS Intel 四个任务。公共检查任务生成两端 Dart 文件和桌面面板，其他目标按提交、SDK、锁文件和摘要复用。初次发布与补包共用一个版本标签。开发分支的整组验证使用 `--platform all`。仅在输入不变且同一运行的其他产物仍有效时重跑失败目标。
 
 正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
 

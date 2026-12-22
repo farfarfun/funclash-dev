@@ -48,6 +48,26 @@ adb shell am force-stop "$app"
 adb install -r next/*-x64.apk
 launch
 adb exec-out screencap -p > startup.png
+pid=$(adb shell pidof "$app" | tr -d '\r')
+[[ $pid =~ ^[1-9][0-9]*$ ]]
+adb shell input keyevent KEYCODE_HOME
+adb shell svc data enable
+adb shell svc wifi disable
+sleep 5
+launch
+test "$(adb shell pidof "$app" | tr -d '\r')" = "$pid"
+adb shell svc wifi enable
+sleep 5
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell am send-trim-memory "$app" COMPLETE
+adb shell "test \$(pidof $app) = $pid && kill -9 $pid"
+sleep 2
+adb shell pm revoke "$app" android.permission.POST_NOTIFICATIONS
+launch
+test "$(adb shell pidof "$app" | tr -d '\r')" != "$pid"
+adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+echo 'Resumed after Wi-Fi toggle and relaunched after process loss with notifications revoked'
 adb shell am force-stop "$app"
 adb pull "$dir" upgraded
 cmp 303.yaml upgraded/profiles/303.yaml

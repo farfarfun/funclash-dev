@@ -115,11 +115,13 @@ with patch("builtins.print") as log:
     report({"html_url": "fixture", "updated_at": end, "conclusion": "success"}, [{
         "name": "windows", "created_at": start, "started_at": ready, "completed_at": end,
         "conclusion": "success", "steps": [
+            {"name": "Attest the final package digests", "started_at": ready, "completed_at": end, "conclusion": "success"},
             {"name": "Sign and check", "started_at": ready, "completed_at": end, "conclusion": "success"},
             {"name": "Check the archive", "conclusion": "skipped"},
         ],
     }])
     log.assert_any_call("windows", "queue=4s execution=10s")
+    log.assert_any_call(" ", "Attest the final package digests", 10, "s")
     log.assert_called_with(" ", "Sign and check", 10, "s")
 
 

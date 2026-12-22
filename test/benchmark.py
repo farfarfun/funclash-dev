@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 from queue import Queue
+from statistics import median
 from threading import Event, Thread
 from time import perf_counter
 
@@ -199,9 +200,13 @@ with sync_playwright() as playwright:
     print('scroll_frames', len(frames), 'p95_ms', results['Scroll P95 (ms)'])
     def exercise(name, action):
         page.evaluate('window.framesMs = []')
+        initial = metrics()
         action()
         page.wait_for_timeout(1500)
+        end = metrics()
+        results[name + ' renderer task (ms)'] = round(1000 * (end['TaskDuration'] - initial['TaskDuration']), 1)
         frames = page.evaluate('window.framesMs')
+        results[name + ' max frame (ms)'] = round(max(frames), 1)
         print(name, 'frames', len(frames), 'max_ms', round(max(frames), 1))
 
     page.mouse.click(268, 88)
@@ -224,11 +229,18 @@ with sync_playwright() as playwright:
     browser.close()
 
 if os.getenv('SAMPLE'):
-    reference = Path(os.environ['RUNNER_TEMP']) / f'baseline-{nodes}.json'
-    if os.environ['SAMPLE'] == 'baseline':
-        reference.write_text(json.dumps(results))
-    else:
-        baseline = json.loads(reference.read_text())
+    folder = Path(os.environ['RUNNER_TEMP'])
+    sample_id = os.environ['SAMPLE']
+    iteration = int(os.environ.get('ROUND', '1'))
+    (folder / f'{sample_id}-{nodes}-{iteration}.json').write_text(json.dumps(results))
+    if sample_id == 'candidate' and iteration == 3:
+        def medians(label):
+            rounds = [json.loads((folder / f'{label}-{nodes}-{i}.json').read_text()) for i in range(1, 4)]
+            return {key: median(run[key] for run in rounds) for key in results}
+
+        baseline = medians('baseline')
+        results = medians('candidate')
+        print('median', nodes, baseline, results)
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             for metric, value in results.items():
                 print(f'| {nodes} | {metric} | {baseline[metric]} | {value} |', file=summary)

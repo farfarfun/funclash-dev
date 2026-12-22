@@ -78,11 +78,11 @@ python3 tools/assemble.py verify --platform rust
 python3 tools/assemble.py verify --platform all
 ```
 
-原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.15 基线保留 Flutter 3.47.6。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
+原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.16 基线使用相同 SDK。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
 
 原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.16 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
-控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.15 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
+控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器交替测量 v3.0.16 和候选各三轮，报告中位数。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，运行器波动仍需复核。
 
 ## 原生主线的构建与下载
 

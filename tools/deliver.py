@@ -1,6 +1,7 @@
 """Coordinate tagged native releases with gh. Only Actions handles binaries."""
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 import subprocess
 import time
@@ -27,6 +28,25 @@ def retryable(jobs):
     )
 
 
+def elapsed(start, end):
+    return int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
+
+
+def report(info, jobs):
+    print(info["html_url"], info["conclusion"], info["updated_at"], flush=True)
+    for job in jobs:
+        if not job.get("started_at") or not job.get("completed_at") or job["conclusion"] == "skipped":
+            continue
+        queued = elapsed(job["created_at"], job["started_at"])
+        duration = elapsed(job["started_at"], job["completed_at"])
+        print(job["name"], f"queue={queued}s execution={duration}s")
+        for step in job.get("steps", []):
+            if (step["conclusion"] != "skipped" and step.get("started_at") and step.get("completed_at")
+                    and step["name"].startswith(("Generate public", "Restore matching", "Compile the native",
+                                                 "Check the ", "Verify ", "Sign and ", "Publish downloads"))):
+                print(" ", step["name"], elapsed(step["started_at"], step["completed_at"]), "s")
+
+
 def wait(repo, run, platform=None):
     path = f"actions/runs/{run}"
     attempt = 0
@@ -36,15 +56,7 @@ def wait(repo, run, platform=None):
             time.sleep(20)
             continue
         jobs = api(repo, path + "/jobs")["jobs"]
-        print(info["html_url"], info["conclusion"], info["updated_at"], flush=True)
-        for job in jobs:
-            if job["conclusion"] == "skipped":
-                continue
-            print(job["name"], job["started_at"], job["completed_at"])
-            for step in job.get("steps", []):
-                if step["name"].startswith(("Generate public", "Restore matching", "Compile the native",
-                                            "Check the archive", "Sign and check", "Publish downloads")):
-                    print(" ", step["name"], step["started_at"], step["completed_at"])
+        report(info, jobs)
         if info["conclusion"] == "success":
             return
         attempt = info["run_attempt"]
@@ -113,9 +125,12 @@ def main():
     if not any(vars(args).values()):
         parser.error("Expected a base or supplemental run")
     if args.base:
+        started = api(CLIENT, f"actions/runs/{args.base}")["created_at"]
         if tuple(map(int, latest[1:].split("."))) >= tuple(map(int, version.split("."))):
             raise SystemExit("Expected a newer release")
         initial(args.base, latest[1:])
+        published = api(APP, "releases/tags/" + tag)["published_at"]
+        print("First publication", elapsed(started, published), "s", flush=True)
     elif latest != tag:
         raise SystemExit("Publish the base batch first")
     pending = {name: getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS}
@@ -141,6 +156,10 @@ def main():
         raise SystemExit(f"Retry failed batches: {errors}")
     if all(getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS):
         subprocess.run(["python3", "tools/downloads.py"], check=True)
+        if args.base:
+            assets = api(APP, "releases/tags/" + tag)["assets"]
+            total = elapsed(started, max(asset["updated_at"] for asset in assets))
+            print("All assets", total, "s, change from v3.0.16", total - 4801, "s")
 
 
 if __name__ == "__main__":

@@ -255,6 +255,12 @@ with sync_playwright() as playwright:
     before = page.screenshot(clip=cards)
     exercise('search', lambda: page.keyboard.type(f'Frankfurt {nodes // 10}'))
     assert page.screenshot(clip=cards) != before, 'search did not change cards'
+    page.keyboard.press('Control+a')
+    page.keyboard.type('No such proxy')
+    page.keyboard.press('Control+a')
+    page.keyboard.press('Backspace')
+    page.wait_for_timeout(900)
+    assert page.screenshot(clip=cards) == before, 'cleared query restored stale results'
     assert not errors, errors
     page.close()
     assert disconnected.wait(5), 'connection remained after closing the panel'

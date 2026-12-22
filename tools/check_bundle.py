@@ -50,7 +50,7 @@ def check(path):
             for entry in archive:
                 if entry.isfile():
                     notices |= inspect(entry.name, lambda: archive.extractfile(entry).read())
-    elif path.suffix in {".zip", ".apk"}:
+    elif path.suffix in {".zip", ".apk", ".hap"}:
         check_zip(path)
         notices = True
     elif path.is_dir():

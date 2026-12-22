@@ -35,7 +35,7 @@ python3 tools/assemble.py build --platform release
 python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM"
 ```
 
-4. 调度器等待首批检查和 Android、Linux 构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
+4. 调度器等待首批检查和 Android、Linux、鸿蒙远程管理版构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
 5. 其余任务按完成情况进入单独校验与签名。补包必须匹配已发布的提交清单、许可和同名文件摘要，只追加缺失的安装包。每次补包更新 SHA256SUMS 与下载表。GitHub 更新多个附件和说明时存在短暂的不一致窗口。若中途失败，使用同一命令仅指定待补目标及原运行编号，不再传入 `--base`。已上传的同名包若摘要不同会拒绝覆盖。
 6. 构建任务未获得运行器或无法拉取引擎时，调度器最多尝试三次。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-arm64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
 7. 如调度器被强制中止，检查并清理残留的临时授权。组装仓库使用 `FUNCLASH_ANDROID_URL`、`FUNCLASH_RELEASE_URL`，工作区使用 `FUNCLASH_UPGRADE_URL`、`FUNCLASH_DESKTOP_URL`、`FUNCLASH_SIGNED_URL`。保留长期签名材料。

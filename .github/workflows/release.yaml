@@ -65,7 +65,7 @@ jobs:
       - name: Verify asset list and generate checksums
         run: |
           shopt -s nullglob
-          python3 tools/check_bundle.py dist/*.apk dist/*.zip dist/*.tar.gz
+          python3 tools/check_bundle.py dist/*.apk dist/*.hap dist/*.zip dist/*.tar.gz
           python3 apps/funclash/products.py files --batch "$BATCH" > "$RUNNER_TEMP/expected"
           mapfile -t expected < "$RUNNER_TEMP/expected"
           cd dist

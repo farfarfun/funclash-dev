@@ -59,3 +59,49 @@ expired = {"conclusion": "failure", "steps": [
 assert retryable([queue, expired])
 assert not retryable([queue, {"conclusion": "failure", "steps": []}])
 assert not retryable([{"conclusion": "cancelled", "steps": [{"name": "Build", "conclusion": "cancelled"}]}])
+
+import assemble
+
+
+def check_batches():
+    workspace = "a" * 40
+    client = "b" * 40
+    engine = "c" * 40
+    runs = []
+    data = {
+        "funclash-dev/commits/master": {"sha": workspace},
+        "funclash-client/commits/master": {"sha": client},
+        "funclash-client/actions/secrets": {"secrets": []},
+        "funclash-client/actions/runs/1/jobs": {"jobs": [{"status": "in_progress"}]},
+    }
+
+    def output(*args):
+        if args[0] == "git":
+            return {"HEAD": workspace, "HEAD:apps/funclash-client": client, "HEAD:apps/funroute": engine}[args[-1]]
+        assert args[:7] == ("gh", "workflow", "run", "native-build.yaml", "-R", "farfarfun/funclash-client", "--ref")
+        assert args[7] == "master"
+        runs.append(dict(field.split("=", 1) for field in args[9::2]))
+        return f"https://example.org/{len(runs)}"
+
+    url = f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{engine}?test"
+    with (patch.object(assemble, "api", data.__getitem__), patch.object(assemble, "output", output),
+          patch.object(assemble, "signed_url", return_value=url), patch("time.sleep"),
+          patch("subprocess.run") as command):
+        assemble.build("release")
+        assert runs == [{"workspace": workspace, "platform": "release"}] + [
+            {"workspace": workspace, "platform": "release-" + target, "panel": "1"}
+            for target in ("windows-x64", "macos-arm64", "macos-x64")
+        ]
+        assert command.call_args.args[0][:4] == ["gh", "secret", "delete", "FUNROUTE_SOURCE_URL"]
+        command.reset_mock()
+        data["funclash-client/commits/master"]["sha"] = workspace
+        try:
+            assemble.build("release")
+        except SystemExit as error:
+            assert error.code == "Client workflow revision differs"
+        else:
+            raise AssertionError("Accepted unrelated client revision")
+        command.assert_not_called()
+
+
+check_batches()

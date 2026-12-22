@@ -61,4 +61,4 @@ python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM
 
 从 v3.0.11 起，正式发布也调用同一签名工作流。只读任务先核对工作区标签和产物摘要，再将 ZIP 交给隔离运行器。Windows 逐个核对三个 EXE 的签名身份，macOS 校验 ZIP 和重新挂载的 DMG。自签测试包不进入下载清单，正式版仍使用原有的 Windows 未签名包和 macOS 临时签名包。
 
-更换同名凭据后，Windows 在 Authenticode 返回有效、macOS 在 Developer ID Application 证书通过 Apple 信任链和签名检查时才替换相应下载包。发布任务按最终文件重算 SHA-256。证书替换不包含 Apple 公证，未获得公证授权前仍可能出现系统警告。
+更换同名凭据后，Windows 在 Authenticode 返回有效、macOS 在 Developer ID Application 证书通过 Apple 信任链和签名检查时才替换相应下载包。发布任务按最终文件重算 SHA-256。使用 Developer ID 时还需配置 App Store Connect 团队密钥的 APPLE_API_KEY_ID、APPLE_API_ISSUER 和 APPLE_API_KEY_P8（单行 Base64）。任务将应用和 DMG 分别提交 Apple 公证并验证票据。缺少凭据、超时或拒绝都会阻止该批次分发。模拟证书跳过公证，不会向 Apple 提交应用。

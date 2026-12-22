@@ -82,15 +82,20 @@ with sync_playwright() as playwright:
     page = browser.new_page(viewport={'width': 1280, 'height': 800}, locale='en-US')
     cdp = page.context.new_cdp_session(page)
     cdp.send('Performance.enable')
-    errors, traffic, watches = [], [], []
+    errors, traffic, watches, responses, calls = [], [], [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
 
     def received(message):
-        if 'traffic' in json.loads(message).get('p', {}):
+        data = json.loads(message).get('p', {})
+        if 'traffic' in data:
             traffic.append(len(message))
+        elif 'result' in data:
+            responses.append(len(message.encode()))
 
     def sent(message):
         data = json.loads(message).get('p', {})
+        if 'method' in data:
+            calls.append((data['method'], data.get('arguments')))
         if 'watchTraffic' in data:
             watches.append(data['watchTraffic'])
 
@@ -116,25 +121,31 @@ with sync_playwright() as playwright:
             results['Hidden JS heap (MiB)'] = round(end['JSHeapUsedSize'] / 2**20, 1)
         return len(traffic)
 
-    def capture(label, expected):
-        gate, size, data = pending.get(timeout=15)
-        assert expected in data, (label, list(data))
-        measure.clear()
+    def start_sampling():
         cdp.send('HeapProfiler.startSampling', {
             'samplingInterval': 4096, 'includeObjectsCollectedByMajorGC': True,
             'includeObjectsCollectedByMinorGC': True,
         })
+
+    def stop_sampling(label):
+        profile = cdp.send('HeapProfiler.stopSampling')['profile']
+        allocated = sum(sample['size'] for sample in profile['samples'])
+        results[label + ' sampled JS allocation (KiB)'] = round(allocated / 1024)
+
+    def capture(label, expected):
+        gate, size, data = pending.get(timeout=15)
+        assert expected in data, (label, list(data))
+        measure.clear()
+        start_sampling()
         before = metrics()
         start = perf_counter()
         loop.call_soon_threadsafe(gate.set)
         page.wait_for_function('window.proxyPainted', timeout=10000)
         elapsed = (perf_counter() - start) * 1000
         after = metrics()
-        profile = cdp.send('HeapProfiler.stopSampling')['profile']
-        allocated = sum(sample['size'] for sample in profile['samples'])
+        stop_sampling(label)
         results[label + ' response to two frames (ms)'] = round(elapsed, 1)
         results[label + ' renderer task (ms)'] = round(1000 * (after['TaskDuration'] - before['TaskDuration']), 1)
-        results[label + ' sampled JS allocation (KiB)'] = round(allocated / 1024)
         results[label + ' response (bytes)'] = size
         print(label, {k: v for k, v in results.items() if k.startswith(label)})
 
@@ -198,12 +209,18 @@ with sync_playwright() as playwright:
     frames = sorted(page.evaluate('window.framesMs'))
     results['Scroll P95 (ms)'] = round(frames[int(.95*len(frames))], 1)
     print('scroll_frames', len(frames), 'p95_ms', results['Scroll P95 (ms)'])
+
     def exercise(name, action):
         page.evaluate('window.framesMs = []')
+        responses.clear()
+        calls.clear()
+        start_sampling()
         initial = metrics()
         action()
         page.wait_for_timeout(1500)
         end = metrics()
+        stop_sampling(name)
+        results[name + ' response (bytes)'] = sum(responses)
         results[name + ' renderer task (ms)'] = round(1000 * (end['TaskDuration'] - initial['TaskDuration']), 1)
         frames = page.evaluate('window.framesMs')
         results[name + ' max frame (ms)'] = round(max(frames), 1)
@@ -217,6 +234,22 @@ with sync_playwright() as playwright:
     exercise('switch_group', lambda: page.mouse.click(second_tab, 88))
     assert page.screenshot(clip=tabs) != before, 'tab did not change'
     cards = dict(x=235, y=130, width=800, height=350)
+    def probes():
+        return [node for method, args in calls if method == 'panel.delays' for node in args['nodes']]
+
+    exercise('delay', lambda: page.mouse.click(414, 192))
+    assert probes() == ['Tokyo 01'] and results['delay response (bytes)'], probes()
+    page.mouse.click(1240, 32)
+    page.wait_for_timeout(450)
+    page.mouse.click(1156, 57)
+    page.wait_for_timeout(800)
+    exercise('sort', lambda: page.mouse.click(1050, 230))
+    page.mouse.click(1244, 32)
+    page.wait_for_timeout(700)
+    calls.clear()
+    page.mouse.click(414, 192)
+    page.wait_for_timeout(800)
+    assert probes() == ['Frankfurt 01'], probes()
     page.mouse.click(1152, 32)
     page.wait_for_timeout(700)
     before = page.screenshot(clip=cards)

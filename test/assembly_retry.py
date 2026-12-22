@@ -52,7 +52,7 @@ check("success")
 check("failure")
 
 sys.path.insert(0, "tools")
-from deliver import retryable
+from deliver import elapsed, report, retryable, wait
 queue = {"conclusion": "cancelled", "steps": []}
 expired = {"conclusion": "failure", "steps": [
     {"name": "Fetch the pinned engine for packaging", "conclusion": "failure"}]}
@@ -106,7 +106,6 @@ def check_batches():
 
 check_batches()
 
-from deliver import elapsed, report
 
 start = "2026-12-21T23:59:58Z"
 ready = "2026-12-22T00:00:02Z"
@@ -122,3 +121,28 @@ with patch("builtins.print") as log:
     }])
     log.assert_any_call("windows", "queue=4s execution=10s")
     log.assert_called_with(" ", "Sign and check", 10, "s")
+
+
+def check_limit(attempts, expected, failed):
+    responses = []
+    for attempt in range(1, attempts + 1):
+        success = attempt == attempts and not failed
+        responses.extend([
+            {"status": "completed", "conclusion": "success" if success else "failure",
+             "run_attempt": attempt, "html_url": "fixture", "updated_at": end},
+            {"jobs": [] if success else [expired]},
+        ])
+    with (patch("deliver.api", side_effect=responses), patch("subprocess.run") as command):
+        try:
+            wait("funclash-client", 42, "release-macos-x64")
+        except RuntimeError as error:
+            assert failed and str(error) == "Review failed run 42"
+        else:
+            assert not failed
+        assert command.call_count == expected
+        for call in command.call_args_list:
+            assert call.args[0] == ["python3", "tools/assemble.py", "retry", "42", "--platform", "release-macos-x64"]
+
+
+check_limit(2, 1, False)
+check_limit(3, 2, True)

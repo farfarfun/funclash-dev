@@ -59,9 +59,10 @@ jobs:
           for manifest in core/Cargo.toml plugins/rust_api/rust/Cargo.toml; do
             cargo metadata --locked --format-version 1 --manifest-path "$manifest" 2>/dev/null |
               jq -c '.packages[] | select(.source == "registry+https://github.com/rust-lang/crates.io-index") |
-                {id, license: (.license // (if .license_file then "license-file" else "missing" end))}' >> "$report"
+                {id, name, version, license: (.license // (if .license_file then "license-file" else "missing" end))}' >> "$report"
           done
           jq -rs 'unique_by(.id) | group_by(.license)[] | [length, .[0].license] | @tsv' "$report"
+          jq -rs 'unique_by(.id)[] | select(.license == "license-file") | ["License file", .name, .version] | @tsv' "$report"
           jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
       - name: Test shared routing and probes
         run: cargo test --locked -p funclash-common -- --show-output

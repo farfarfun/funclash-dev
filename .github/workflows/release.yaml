@@ -5,7 +5,7 @@ on:
     inputs:
       batch:
         type: choice
-        options: [base, windows-x64, macos-arm64, macos-x64]
+        options: [base, windows-x64, macos-arm64]
         required: true
       desktop:
         description: SHA-256 of verified native desktop packages
@@ -85,7 +85,7 @@ jobs:
   verify-images:
     if: startsWith(inputs.batch, 'macos-')
     needs: collect
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

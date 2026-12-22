@@ -90,7 +90,7 @@ def check_batches():
         assemble.build("release")
         assert runs == [{"workspace": workspace, "platform": "release"}] + [
             {"workspace": workspace, "platform": "release-" + target, "panel": "1"}
-            for target in ("windows-x64", "macos-arm64", "macos-x64")
+            for target in ("windows-x64", "macos-arm64")
         ]
         assert command.call_args.args[0][:4] == ["gh", "secret", "delete", "FUNROUTE_SOURCE_URL"]
         command.reset_mock()
@@ -136,14 +136,14 @@ def check_limit(attempts, expected, failed):
         ])
     with (patch("deliver.api", side_effect=responses), patch("subprocess.run") as command):
         try:
-            wait("funclash-client", 42, "release-macos-x64")
+            wait("funclash-client", 42, "release-macos-arm64")
         except RuntimeError as error:
             assert failed and str(error) == "Review failed run 42"
         else:
             assert not failed
         assert command.call_count == expected
         for call in command.call_args_list:
-            assert call.args[0] == ["python3", "tools/assemble.py", "retry", "42", "--platform", "release-macos-x64"]
+            assert call.args[0] == ["python3", "tools/assemble.py", "retry", "42", "--platform", "release-macos-arm64"]
 
 
 check_limit(2, 1, False)

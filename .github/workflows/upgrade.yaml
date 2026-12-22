@@ -30,13 +30,22 @@ jobs:
           [[ $PREVIOUS =~ ^3\.0\.[0-9]+$ ]]
           git submodule update --init apps/funclash
           bash apps/funclash/receive.sh "$SHA256" next
-          gh release download "v$PREVIOUS" -R farfarfun/funclash -p '*-x64.apk' -p SHA256SUMS
-          grep -- '-x64.apk$' SHA256SUMS | sha256sum -c -
-      - name: Exercise an in-place upgrade on API 34
+          gh release download "v$PREVIOUS" -R farfarfun/funclash -p '*-arm64.apk' -p SHA256SUMS
+          grep -- '-arm64.apk$' SHA256SUMS | sha256sum -c -
+      - name: Compare signed ARM64 APKs
         run: |
-          bash test/android_upgrade.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: startup
-          path: startup.png
-          if-no-files-found: error
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          set -- ./*-arm64.apk next/*-arm64.apk
+          test "$#" -eq 2
+          for file in "$@"; do
+            "$signer" verify --print-certs "$file" > report
+            grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [a-f0-9]{64}$' report > "$file.certs"
+            "${signer%/*}/aapt" dump badging "$file" > badging
+            grep -Fx "native-code: 'arm64-v8a'" badging
+            grep -F "package: name='com.farfarfun.funclash' versionCode=" badging
+            code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" badging)
+            [[ $code =~ ^[1-9][0-9]*$ ]]
+            if [[ $file == "$1" ]]; then previous=$code; else (( code > previous )); fi
+          done
+          diff -u "$1.certs" "$2.certs"

@@ -38,7 +38,7 @@ def signed_url(url):
     return link
 
 
-SUPPLEMENTS = ("windows-x64", "macos-arm64", "macos-x64")
+SUPPLEMENTS = ("windows-x64", "macos-arm64")
 
 
 def build(platform, verify=False, retry=None):
@@ -106,7 +106,7 @@ def build(platform, verify=False, retry=None):
                     path += f"/attempts/{previous['run_attempt'] + 1}"
                 jobs = api(path + "/jobs")["jobs"]
                 if verify and not retry:
-                    expected = 8 if platform == "all" else 1
+                    expected = 5 if platform == "all" else 1
                     fetches = [step for job in jobs for step in job.get("steps", [])
                                if step["name"] in ("Fetch pinned engine", "Fetch the pinned engine for packaging")]
                     if sum(step["conclusion"] == "success" for step in fetches) == expected:

@@ -2,7 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。原生客户端、平台工程、核心宿主和多设备模块都在 [funclash-client](apps/funclash-client) 中维护。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.16.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.17.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 
@@ -80,7 +80,7 @@ python3 tools/assemble.py verify --platform all
 
 原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.16 基线使用相同 SDK。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
 
-原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.16 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
+原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。按需运行 `verify --platform android-x64`，在模拟器上以同一临时身份重签 v3.0.17 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
 控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器交替测量 v3.0.16 和候选各三轮，报告中位数。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，运行器波动仍需复核。
 
@@ -88,14 +88,16 @@ python3 tools/assemble.py verify --platform all
 
 主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
 
-正式版提供 Android ARM64、ARMv7、x86_64，Windows x64，macOS Apple Silicon、Intel 和 Linux x64、ARM64。各平台通过公开客户端仓库的 [FunClash native builds](https://github.com/farfarfun/funclash-client/actions/workflows/native-build.yaml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
+v3.0.17 后默认发布 Android ARM64、Windows x64、macOS Apple Silicon、Linux x64 和 Linux ARM64。保留 ARM64 Linux 以支持 NAS 和开发板。Android ARMv7、Android x64、Intel Mac 可分别指定 `android-arm`、`android-x64`、`macos-x64` 按需验证。各平台通过公开客户端仓库的 [FunClash native builds](https://github.com/farfarfun/funclash-client/actions/workflows/native-build.yaml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
+
+2026-12-22 统计 v3.0.14 至 v3.0.16 的 GitHub 附件下载次数，Android ARM64、ARMv7、x64 分别为 5、4、11，Windows x64 为 4，Linux x64、ARM64 各 3，Mac Apple Silicon、Intel 分别为 14、7。Mac 合计 DMG 与 ZIP，模拟器升级和签名检查也会下载文件。这些小样本不能直接推算用户数。
 
 ```bash
 python3 tools/assemble.py build --platform checks
 python3 tools/assemble.py build --platform release
 ```
 
-`release` 同时调度首批 Android 和 Linux、Windows x64、macOS ARM64 和 macOS Intel 四个任务。公共检查任务生成两端 Dart 文件和桌面面板，其他目标按提交、SDK、锁文件和摘要复用。初次发布与补包共用一个版本标签。开发分支的整组验证使用 `--platform all`。仅在输入不变且同一运行的其他产物仍有效时重跑失败目标。
+`release` 同时调度首批 Android 和 Linux、Windows x64 和 macOS ARM64 三个任务。公共检查任务生成两端 Dart 文件和桌面面板，其他目标按提交、SDK、锁文件和摘要复用。初次发布与补包共用一个版本标签。开发分支的整组验证使用 `--platform all`。仅在输入不变且同一运行的其他产物仍有效时重跑失败目标。
 
 正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
 

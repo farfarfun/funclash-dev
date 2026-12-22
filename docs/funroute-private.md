@@ -23,7 +23,7 @@
 维护者使用已登录的 GitHub CLI 和 Python 3.11 以上版本调度。调度脚本仅传递任务参数和临时下载授权。编译、下载二进制、打包与签名均在 Actions 上完成。
 
 1. 对齐根工作区、内核和 Flutter 版本，依次推送子模块与主工作区。审核根工作区的依赖、锁文件、构建脚本与测试。依赖变化时，运行 `python3 tools/assemble.py build --platform locks`，从 `native-locks` 产物取回原生 `pubspec.lock` 和 `core/Cargo.lock`，核对后提交并更新工作区指针。常规打包严格使用已提交的依赖锁。
-2. 在 master 调度正式构建，记录输出的 base、windows-x64、macos-arm64、macos-x64 四个运行编号。生成任务只读公开代码。验证分支使用 `verify --platform all`，不发布版本。
+2. 在 master 调度正式构建，记录输出的 base、windows-x64、macos-arm64 三个运行编号。生成任务只读公开代码。验证分支使用 `verify --platform all`，不发布版本。
 
 ```bash
 python3 tools/assemble.py build --platform release
@@ -32,12 +32,12 @@ python3 tools/assemble.py build --platform release
 3. 发布前确认工作区、各子模块及发布说明已审核，给六个仓库的对应提交打同一个正式标签。加入发布说明后允许工作区多一次文档提交，产品输入必须与构建时相同。使用同一位维护者串行调度，避免多个进程争用跨仓临时授权。
 
 ```bash
-python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM" --macos-x64 "$INTEL"
+python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM"
 ```
 
-4. 调度器等待首批检查和 Android、Linux 构建成功，调用 Android 签名、16 KB 对齐及上一正式版覆盖升级测试。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
+4. 调度器等待首批检查和 Android、Linux 构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
 5. 其余任务按完成情况进入单独校验与签名。补包必须匹配已发布的提交清单、许可和同名文件摘要，只追加缺失的安装包。每次补包更新 SHA256SUMS 与下载表。GitHub 更新多个附件和说明时存在短暂的不一致窗口。若中途失败，使用同一命令仅指定待补目标及原运行编号，不再传入 `--base`。已上传的同名包若摘要不同会拒绝覆盖。
-6. 构建任务未获得运行器或无法拉取引擎时，调度器最多尝试三次。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-x64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
+6. 构建任务未获得运行器或无法拉取引擎时，调度器最多尝试三次。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-arm64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
 7. 如调度器被强制中止，检查并清理残留的临时授权。组装仓库使用 `FUNCLASH_ANDROID_URL`、`FUNCLASH_RELEASE_URL`，工作区使用 `FUNCLASH_UPGRADE_URL`、`FUNCLASH_DESKTOP_URL`、`FUNCLASH_SIGNED_URL`。保留长期签名材料。
 
 ## 私有边界
@@ -55,7 +55,7 @@ python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM
 | Windows | WINDOWS_SIGNING_P12 | WINDOWS_SIGNING_PASSWORD |
 | macOS | MACOS_SIGNING_P12 | MACOS_SIGNING_PASSWORD |
 
-替换同名 Secret 后手动运行 [Verify desktop signing](https://github.com/farfarfun/funclash/actions/workflows/desktop-signing.yaml)。任务核对最新正式包的 SHA-256，在临时副本上为 Windows 三个可执行文件和 macOS 两种架构的应用签名并比对证书。任务不上传签名副本，不修改正式下载。测试证书于 2027-12-20 UTC 到期，不受系统默认信任。
+替换同名 Secret 后手动运行 [Verify desktop signing](https://github.com/farfarfun/funclash/actions/workflows/desktop-signing.yaml)。任务核对最新正式包的 SHA-256，在临时副本上为 Windows 三个可执行文件和 macOS Apple Silicon的应用签名并比对证书。任务不上传签名副本，不修改正式下载。测试证书于 2027-12-20 UTC 到期，不受系统默认信任。
 
 正式交付还需可信时间戳、Apple Developer ID 和公证权限。硬件密钥或云签名服务无法导出 P12 时需要单独对接供应商。不要在 Issue、日志或仓库里放证书私钥或密码。
 

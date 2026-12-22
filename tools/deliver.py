@@ -44,7 +44,7 @@ def report(info, jobs):
             if (step["conclusion"] != "skipped" and step.get("started_at") and step.get("completed_at")
                     and step["name"].startswith(("Generate public", "Restore matching", "Compile the native",
                                                  "Build the desktop panel", "Stage the matching",
-                                                 "Smoke test ", "Exercise an in-place upgrade",
+                                                 "Smoke test ", "Compare signed ARM64 APKs",
                                                  "Check the ", "Verify ", "Sign and ", "Attest the ",
                                                  "Publish downloads"))):
                 print(" ", step["name"], elapsed(step["started_at"], step["completed_at"]), "s")

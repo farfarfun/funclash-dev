@@ -2,6 +2,10 @@ name: Flutter panel
 on:
   workflow_dispatch:
     inputs:
+      soak:
+        description: Run ten minutes of live connection churn with the Rust host tests
+        type: boolean
+        default: false
       rust:
         description: Verify the pinned Rust hosts with a temporary engine grant
         type: boolean
@@ -58,6 +62,10 @@ jobs:
           }
           check_host -p funclash-service -p funclash-api
           check_host --manifest-path apps/funclash-client/core/Cargo.toml
+          if [[ "${{ inputs.soak }}" == true ]]; then
+            check_host -p funclash-service live_snapshot_soak -- --ignored --show-output
+            grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
+          fi
   client:
     if: ${{ !inputs.rust }}
     runs-on: ubuntu-latest

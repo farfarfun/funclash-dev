@@ -10,6 +10,7 @@ on:
     branches: [master, 'feature/**']
     paths:
       - 'apps/funclash-client'
+      - 'apps/funclash'
       - '.github/workflows/build.yaml'
       - 'test/preview.py'
       - 'test/assembly_retry.py'

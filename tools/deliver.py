@@ -1,0 +1,147 @@
+"""Coordinate tagged native releases with gh. Only Actions handles binaries."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import time
+import tomllib
+
+from assemble import SUPPLEMENTS, api as github, output, share
+
+CLIENT = "funclash-client"
+DEV = "funclash-dev"
+APP = "funclash"
+
+
+def api(repo, path):
+    return github(f"{repo}/{path}")
+
+
+def retryable(jobs):
+    failed = [job for job in jobs if job["conclusion"] in ("failure", "cancelled", "timed_out")]
+    return bool(failed) and all(
+        (job["conclusion"] == "cancelled" and not job.get("steps"))
+        or any(step["name"] == "Fetch the pinned engine for packaging" and step["conclusion"] == "failure"
+               for step in job.get("steps", []))
+        for job in failed
+    )
+
+
+def wait(repo, run, platform=None):
+    path = f"actions/runs/{run}"
+    attempt = 0
+    for _ in range(360):
+        info = api(repo, path)
+        if info["status"] != "completed" or info["run_attempt"] <= attempt:
+            time.sleep(20)
+            continue
+        jobs = api(repo, path + "/jobs")["jobs"]
+        print(info["html_url"], info["conclusion"], info["updated_at"], flush=True)
+        for job in jobs:
+            if job["conclusion"] == "skipped":
+                continue
+            print(job["name"], job["started_at"], job["completed_at"])
+            for step in job.get("steps", []):
+                if step["name"].startswith(("Generate public", "Restore matching", "Compile the native",
+                                            "Check the archive", "Sign and check", "Publish downloads")):
+                    print(" ", step["name"], step["started_at"], step["completed_at"])
+        if info["conclusion"] == "success":
+            return
+        attempt = info["run_attempt"]
+        if attempt >= 3 or info["conclusion"] != "failure" or not retryable(jobs):
+            raise RuntimeError(f"Review failed run {run}")
+        if platform:
+            subprocess.run(["python3", "tools/assemble.py", "retry", str(run), "--platform", platform], check=True)
+        else:
+            subprocess.run(["gh", "run", "rerun", str(run), "--failed", "-R", f"farfarfun/{repo}"], check=True)
+    raise TimeoutError(run)
+
+
+def dispatch(repo, secrets, *command):
+    names = {item["name"] for item in api(repo, "actions/secrets")["secrets"]}
+    if names.intersection(secrets):
+        raise RuntimeError("Another transfer is in progress")
+    try:
+        url = output(*command)
+        print(url, flush=True)
+        run = int(url.rsplit("/", 1)[-1])
+        wait(repo, run)
+        return run
+    finally:
+        for item in api(repo, "actions/secrets")["secrets"]:
+            if item["name"] in secrets:
+                subprocess.run(["gh", "secret", "delete", item["name"], "-R", f"farfarfun/{repo}"], check=True)
+
+
+def publish(run, *fields):
+    assembler = ["python3", "tools/assemble.py"]
+    collect = dispatch(DEV, ["FUNCLASH_DESKTOP_URL", "FUNCLASH_SIGNED_URL"],
+                       *assembler, "release", str(run), *fields)
+    dispatch(APP, ["FUNCLASH_RELEASE_URL"], *assembler, "publish", str(collect))
+
+
+def initial(run, previous):
+    wait(CLIENT, run, "release")
+    signed = dispatch(APP, ["FUNCLASH_ANDROID_URL"], "python3", "tools/assemble.py", "android", str(run))
+    files = api(APP, f"actions/runs/{signed}/artifacts")["artifacts"]
+    apk = next(item for item in files if item["name"] == "android-signed")
+    secret = "FUNCLASH_UPGRADE_URL"
+    if any(item["name"] == secret for item in api(DEV, "actions/secrets")["secrets"]):
+        raise RuntimeError("Upgrade already in progress")
+    try:
+        digest = share("farfarfun/" + DEV, secret, apk, APP)
+        url = output("gh", "workflow", "run", "upgrade.yaml", "--ref", "master",
+                     "-f", f"previous={previous}", "-f", f"android={digest}")
+        print(url, flush=True)
+        wait(DEV, int(url.rsplit("/", 1)[-1]))
+    finally:
+        subprocess.run(["gh", "secret", "delete", secret, "-R", "farfarfun/" + DEV], check=True)
+    publish(run, "--android", str(signed))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", type=int)
+    for name in SUPPLEMENTS:
+        parser.add_argument("--" + name, type=int)
+    args = parser.parse_args()
+    version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+    tag = "v" + version
+    if api(DEV, "commits/" + tag)["sha"] != output("git", "rev-parse", "HEAD"):
+        raise SystemExit("Tag the reviewed workspace before delivery")
+    latest = api(APP, "releases/latest")["tag_name"]
+    if not any(vars(args).values()):
+        parser.error("Expected a base or supplemental run")
+    if args.base:
+        if tuple(map(int, latest[1:].split("."))) >= tuple(map(int, version.split("."))):
+            raise SystemExit("Expected a newer release")
+        initial(args.base, latest[1:])
+    elif latest != tag:
+        raise SystemExit("Publish the base batch first")
+    pending = {name: getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS}
+    pending = {name: run for name, run in pending.items() if run}
+    errors = []
+    deadline = time.monotonic() + 4 * 3600
+    while pending:
+        if time.monotonic() > deadline:
+            raise TimeoutError(list(pending))
+        for name, run in list(pending.items()):
+            if api(CLIENT, f"actions/runs/{run}")["status"] != "completed":
+                continue
+            del pending[name]
+            try:
+                wait(CLIENT, run, "release-" + name)
+                publish(run, "--platform", name)
+            except (RuntimeError, subprocess.CalledProcessError, TimeoutError) as error:
+                print(name, error, flush=True)
+                errors.append(name)
+        if pending:
+            time.sleep(20)
+    if errors:
+        raise SystemExit(f"Retry failed batches: {errors}")
+    if all(getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS):
+        subprocess.run(["python3", "tools/downloads.py"], check=True)
+
+
+if __name__ == "__main__":
+    main()

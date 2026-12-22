@@ -135,83 +135,84 @@ def share(repo, secret, product, source="funclash-client"):
     return digest
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("target", choices=["verify", "build", "retry", "android", "release", "publish"])
-parser.add_argument("run", type=int, nargs="?")
-parser.add_argument("--platform", default="checks")
-parser.add_argument("--android", type=int)
-args = parser.parse_args()
-if args.target in ("build", "verify"):
-    build(args.platform, verify=args.target == "verify")
-    raise SystemExit(0)
-if not args.run:
-    parser.error("a workflow run ID is required")
-if args.target == "retry":
-    if args.platform not in ("all", "release", *("release-" + t for t in SUPPLEMENTS)) or args.run <= 0:
-        parser.error("retry requires a valid matrix or release batch and a positive run ID")
-    build(args.platform, verify=args.platform == "all", retry=args.run)
-    raise SystemExit(0)
-if args.target == "publish":
-    repo = "farfarfun/funclash"
-    source = f"funclash-dev/actions/runs/{args.run}"
-    collected = api(source)
-    if collected["path"] != ".github/workflows/release.yaml" or collected["conclusion"] != "success":
-        raise SystemExit("Expected a successful release collection run")
-    bundle = next(a for a in api(source + "/artifacts")["artifacts"] if a["name"] == "release-files")
-    digest = share(repo, "FUNCLASH_RELEASE_URL", bundle, "funclash-dev")
-    subprocess.run(["gh", "workflow", "run", "publish.yaml", "-R", repo, "--ref", "master",
-                    "-f", f"run={args.run}", "-f", f"sha256={digest}"], check=True)
-    raise SystemExit(0)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=["verify", "build", "retry", "android", "release", "publish"])
+    parser.add_argument("run", type=int, nargs="?")
+    parser.add_argument("--platform", default="checks")
+    parser.add_argument("--android", type=int)
+    args = parser.parse_args()
+    if args.target in ("build", "verify"):
+        build(args.platform, verify=args.target == "verify")
+        raise SystemExit(0)
+    if not args.run:
+        parser.error("a workflow run ID is required")
+    if args.target == "retry":
+        if args.platform not in ("all", "release", *("release-" + t for t in SUPPLEMENTS)) or args.run <= 0:
+            parser.error("retry requires a valid matrix or release batch and a positive run ID")
+        build(args.platform, verify=args.platform == "all", retry=args.run)
+        raise SystemExit(0)
+    if args.target == "publish":
+        repo = "farfarfun/funclash"
+        source = f"funclash-dev/actions/runs/{args.run}"
+        collected = api(source)
+        if collected["path"] != ".github/workflows/release.yaml" or collected["conclusion"] != "success":
+            raise SystemExit("Expected a successful release collection run")
+        bundle = next(a for a in api(source + "/artifacts")["artifacts"] if a["name"] == "release-files")
+        digest = share(repo, "FUNCLASH_RELEASE_URL", bundle, "funclash-dev")
+        subprocess.run(["gh", "workflow", "run", "publish.yaml", "-R", repo, "--ref", "master",
+                        "-f", f"run={args.run}", "-f", f"sha256={digest}"], check=True)
+        raise SystemExit(0)
 
-run = api(f"funclash-client/actions/runs/{args.run}")
-batch = args.platform if args.platform != "checks" else "base"
-if batch not in ("base", *SUPPLEMENTS) or (args.target == "android" and batch != "base"):
-    parser.error("Unexpected release batch")
-platform = "release" if batch == "base" else "release-" + batch
-workspace = run["display_title"].split()[-1]
-if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "workflow_dispatch"
-        or run["head_branch"] != "master" or run["conclusion"] != "success"
-        or run["display_title"] != f"Native {platform} · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
-    raise SystemExit("Expected a successful native release build")
-if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
-    raise SystemExit("Client workflow revision differs")
-subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
-                "Cargo.lock", "tools/check_bundle.py"], check=True)
-artifacts = {a["name"]: a for a in api(f"funclash-client/actions/runs/{args.run}/artifacts")["artifacts"]}
-repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
-if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):
-    raise SystemExit("Push the pinned workspace first")
-assembly = output("git", "rev-parse", "HEAD:apps/funclash")
-if api("funclash/commits/master")["sha"] != assembly:
-    raise SystemExit("Assembly revision differs")
-fields = {"workspace": workspace}
-ref = "master"
-if args.target == "android":
-    fields["sha256"] = share(repo, "FUNCLASH_ANDROID_URL", artifacts["native-android"])
-else:
-    if (batch == "base") != bool(args.android):
-        parser.error("Only the first release batch requires --android")
-    fields["batch"] = batch
-    with open("Cargo.toml", "rb") as manifest:
-        ref = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
-    if api(f"funroute/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
-        raise SystemExit("Private product tag mismatch")
-    if api(f"funclash-dev/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD"):
-        raise SystemExit("Workspace tag mismatch")
-    if batch == "base":
-        signed = api(f"funclash/actions/runs/{args.android}")
-        if (signed["path"] != ".github/workflows/android.yaml" or signed["conclusion"] != "success"
-                or signed["head_sha"] != assembly or signed["display_title"] != f"Android native · {workspace}"):
-            raise SystemExit("Unexpected Android signing run")
-        files = api(f"funclash/actions/runs/{args.android}/artifacts")["artifacts"]
-        apk = next(item for item in files if item["name"] == "android-signed")
-        desktop = artifacts["native-desktop"]
-        fields["android"] = share(repo, "FUNCLASH_SIGNED_URL", apk, "funclash")
+    run = api(f"funclash-client/actions/runs/{args.run}")
+    batch = args.platform if args.platform != "checks" else "base"
+    if batch not in ("base", *SUPPLEMENTS) or (args.target == "android" and batch != "base"):
+        parser.error("Unexpected release batch")
+    platform = "release" if batch == "base" else "release-" + batch
+    workspace = run["display_title"].split()[-1]
+    if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "workflow_dispatch"
+            or run["head_branch"] != "master" or run["conclusion"] != "success"
+            or run["display_title"] != f"Native {platform} · {workspace}" or not re.fullmatch("[0-9a-f]{40}", workspace)):
+        raise SystemExit("Expected a successful native release build")
+    if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
+        raise SystemExit("Client workflow revision differs")
+    subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
+                    "Cargo.lock", "tools/check_bundle.py"], check=True)
+    artifacts = {a["name"]: a for a in api(f"funclash-client/actions/runs/{args.run}/artifacts")["artifacts"]}
+    repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
+    if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):
+        raise SystemExit("Push the pinned workspace first")
+    assembly = output("git", "rev-parse", "HEAD:apps/funclash")
+    if api("funclash/commits/master")["sha"] != assembly:
+        raise SystemExit("Assembly revision differs")
+    fields = {"workspace": workspace}
+    ref = "master"
+    if args.target == "android":
+        fields["sha256"] = share(repo, "FUNCLASH_ANDROID_URL", artifacts["native-android"])
     else:
-        platform, arch = batch.split("-")
-        desktop = artifacts[f"FunClash-{ref[1:]}-{platform}-native-{arch}"]
-    fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", desktop)
-command = ["gh", "workflow", "run", args.target + ".yaml", "-R", repo, "--ref", ref]
-for field, value in fields.items():
-    command.extend(["-f", f"{field}={value}"])
-subprocess.run(command, check=True)
+        if (batch == "base") != bool(args.android):
+            parser.error("Only the first release batch requires --android")
+        fields["batch"] = batch
+        with open("Cargo.toml", "rb") as manifest:
+            ref = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
+        if api(f"funroute/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD:apps/funroute"):
+            raise SystemExit("Private product tag mismatch")
+        if api(f"funclash-dev/commits/{ref}")["sha"] != output("git", "rev-parse", "HEAD"):
+            raise SystemExit("Workspace tag mismatch")
+        if batch == "base":
+            signed = api(f"funclash/actions/runs/{args.android}")
+            if (signed["path"] != ".github/workflows/android.yaml" or signed["conclusion"] != "success"
+                    or signed["head_sha"] != assembly or signed["display_title"] != f"Android native · {workspace}"):
+                raise SystemExit("Unexpected Android signing run")
+            files = api(f"funclash/actions/runs/{args.android}/artifacts")["artifacts"]
+            apk = next(item for item in files if item["name"] == "android-signed")
+            desktop = artifacts["native-desktop"]
+            fields["android"] = share(repo, "FUNCLASH_SIGNED_URL", apk, "funclash")
+        else:
+            platform, arch = batch.split("-")
+            desktop = artifacts[f"FunClash-{ref[1:]}-{platform}-native-{arch}"]
+        fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", desktop)
+    command = ["gh", "workflow", "run", args.target + ".yaml", "-R", repo, "--ref", ref]
+    for field, value in fields.items():
+        command.extend(["-f", f"{field}={value}"])
+    subprocess.run(command, check=True)

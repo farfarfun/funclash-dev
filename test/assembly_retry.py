@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import sys
 from unittest.mock import patch
 
 
@@ -35,7 +36,7 @@ def check(conclusion):
         url = f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{workspace}?test"
         opener.return_value.open.side_effect = HTTPError("", 302, "", {"Location": url}, None)
         try:
-            runpy.run_path("tools/assemble.py")
+            runpy.run_path("tools/assemble.py", run_name="__main__")
         except SystemExit as error:
             if conclusion == "success":
                 assert error.code == "Expected a failed matrix with the reviewed workflow revision"
@@ -49,3 +50,12 @@ def check(conclusion):
 
 check("success")
 check("failure")
+
+sys.path.insert(0, "tools")
+from deliver import retryable
+queue = {"conclusion": "cancelled", "steps": []}
+expired = {"conclusion": "failure", "steps": [
+    {"name": "Fetch the pinned engine for packaging", "conclusion": "failure"}]}
+assert retryable([queue, expired])
+assert not retryable([queue, {"conclusion": "failure", "steps": []}])
+assert not retryable([{"conclusion": "cancelled", "steps": [{"name": "Build", "conclusion": "cancelled"}]}])

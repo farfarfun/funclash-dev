@@ -85,6 +85,9 @@ jobs:
           python3 apps/funclash/test_publish.py
           (cd apps/funclash && bash test_notarize.sh)
           grep -q '^Copyright (c) ' apps/funclash-client/controller/LICENSE
+          grep -Fq "SIL OPEN FONT LICENSE" apps/funclash-client/controller/NOTICE
+          grep -Fq "CC BY 4.0" apps/funclash-client/controller/NOTICE
+          cmp apps/funclash-client/{,controller/}assets/images/services/LICENSE.md
           diff -u <(grep -v '^Copyright (c) ' LICENSE) <(grep -v '^Copyright (c) ' apps/funclash-client/controller/LICENSE)
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:

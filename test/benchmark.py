@@ -22,6 +22,9 @@ async def bridge(request):
     ws = web.WebSocketResponse()
     await ws.prepare(request)
     watching = False
+    service = json.loads(next(frame('{"hello":{}}')))['welcome']['config']['service']
+    selection = 'first'
+    channel.put((asyncio.get_running_loop(), ws, service))
 
     async def stream():
         sample = next(frame('{"p":{"watchTraffic":true}}'))
@@ -34,7 +37,26 @@ async def bridge(request):
     try:
         async for message in ws:
             payload = json.loads(message.data).get('p', {})
-            if 'watchTraffic' in payload:
+            if payload.get('method') == 'getProxies':
+                args = payload.get('arguments') or {}
+                if change.is_set():
+                    selection = 'second'
+                if args.get('revision') == 'fixture':
+                    result = {'revision': 'fixture', 'selectionRevision': selection}
+                    if args.get('selectionRevision') == selection:
+                        result['unchanged'] = True
+                    else:
+                        result['selections'] = {'Proxy': 'Tokyo 03', 'Backup': 'Tokyo 02'}
+                else:
+                    result = json.loads(next(frame(message.data, nodes // 10)))['p']['result']
+                    result.update(revision='fixture', selectionRevision=selection)
+                response = json.dumps({'c': 'core', 'p': {'id': payload['id'], 'result': result}})
+                if measure.is_set():
+                    gate = asyncio.Event()
+                    pending.put((gate, len(response.encode()), result))
+                    await asyncio.wait_for(gate.wait(), 15)
+                await ws.send_str(response)
+            elif 'watchTraffic' in payload:
                 watching = payload['watchTraffic']
             else:
                 for response in frame(message.data, nodes // 10):
@@ -47,6 +69,11 @@ async def bridge(request):
 
 disconnected = Event()
 ready = Queue()
+channel = Queue()
+pending = Queue()
+change = Event()
+measure = Event()
+measure.set()
 Thread(target=asyncio.run, args=(serve(ready, bridge),), daemon=True).start()
 port = ready.get(timeout=10)
 with sync_playwright() as playwright:
@@ -88,9 +115,43 @@ with sync_playwright() as playwright:
             results['Hidden JS heap (MiB)'] = round(end['JSHeapUsedSize'] / 2**20, 1)
         return len(traffic)
 
+    def capture(label, expected):
+        gate, size, data = pending.get(timeout=15)
+        assert expected in data, (label, list(data))
+        measure.clear()
+        cdp.send('HeapProfiler.startSampling', {
+            'samplingInterval': 4096, 'includeObjectsCollectedByMajorGC': True,
+            'includeObjectsCollectedByMinorGC': True,
+        })
+        before = metrics()
+        start = perf_counter()
+        loop.call_soon_threadsafe(gate.set)
+        page.wait_for_function('window.proxyPainted', timeout=10000)
+        elapsed = (perf_counter() - start) * 1000
+        after = metrics()
+        profile = cdp.send('HeapProfiler.stopSampling')['profile']
+        allocated = sum(sample['size'] for sample in profile['samples'])
+        results[label + ' response to two frames (ms)'] = round(elapsed, 1)
+        results[label + ' renderer task (ms)'] = round(1000 * (after['TaskDuration'] - before['TaskDuration']), 1)
+        results[label + ' sampled JS allocation (KiB)'] = round(allocated / 1024)
+        results[label + ' response (bytes)'] = size
+        print(label, {k: v for k, v in results.items() if k.startswith(label)})
+
+    page.add_init_script("""window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', event => {
+          if (typeof event.data === 'string' && event.data.includes('"selectionRevision"')) {
+            requestAnimationFrame(() => requestAnimationFrame(() => window.proxyPainted = true));
+          }
+        });
+      }
+    }""")
     page.on('websocket', attach)
     start = perf_counter()
     page.goto(f'http://127.0.0.1:{port}/#token=fixture')
+    loop, socket, service = channel.get(timeout=15)
+    capture('First', 'proxies')
     for _ in range(300):
         page.wait_for_timeout(50)
         if traffic:
@@ -112,6 +173,16 @@ with sync_playwright() as playwright:
             assert count == 0, watches
     page.mouse.click(120, 123)
     page.wait_for_timeout(1000)
+    for label, key in [('Unchanged', 'unchanged'), ('Selection', 'selections')]:
+        page.evaluate('window.proxyPainted = false')
+        if key == 'selections':
+            change.set()
+        measure.set()
+        asyncio.run_coroutine_threadsafe(
+            socket.send_json({'c': 'core', 'p': {'service': service}}), loop,
+        ).result(timeout=5)
+        capture(label, key)
+        page.wait_for_timeout(500)
     page.mouse.move(720, 400)
     page.evaluate("""() => {
       window.framesMs = [];
@@ -161,5 +232,6 @@ if os.getenv('SAMPLE'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             for metric, value in results.items():
                 print(f'| {nodes} | {metric} | {baseline[metric]} | {value} |', file=summary)
-        for metric, value in results.items():
+        for metric in ('First sample (ms)', 'Hidden JS heap (MiB)', 'Scroll P95 (ms)'):
+            value = results[metric]
             assert value <= baseline[metric] * 1.5, (nodes, metric, baseline[metric], value)

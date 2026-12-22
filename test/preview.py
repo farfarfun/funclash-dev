@@ -31,6 +31,11 @@ def frame(message, nodes_per_city=3):
                 "total": {"down": 23*2**30, "up": 3*2**30}, "dns": 5380, "requests": 1840, "live": 14}}}))
     else:
         call = data["p"]
+        if call["method"] == "panel.delays":
+            names = call["arguments"]["nodes"]
+            result = {name: 42 + sum(name.encode()) % 200 for name in names}
+            yield json.dumps({"c": "core", "p": {"id": call["id"], "result": result}})
+            return
         names = [f"{city} {i:02}" for city in ["Tokyo", "Osaka", "Singapore", "Hong Kong", "Taipei", "Seoul",
                                               "Los Angeles", "New York", "London", "Frankfurt"] for i in range(1, nodes_per_city + 1)]
         proxies = {name: {"name":name, "type":"Trojan"} for name in names}
@@ -42,7 +47,7 @@ def frame(message, nodes_per_city=3):
                       {"name":"Work","type":"Rule","count":2800,"updated":1700000000001}],
                   "panel.getAddedRules": {"revision":7, "rules":["DOMAIN,work.example,MATCH","DOMAIN,site.example,DIRECT"]},
                   "panel.getDnsOverrides": {"revision":4, "dns":{"ipv6":True, "nameserver":["1.1.1.1"]}},
-                  "panel.delays": {name: 56 + i*13 for i,name in enumerate(names)}}.get(call["method"], True)
+                  }.get(call["method"], True)
         yield (json.dumps({"c":"core","p":{"id":call["id"],"result":result}}))
 
 
@@ -95,6 +100,17 @@ if __name__ == "__main__":
                     page.mouse.click(1200,750)
                     page.wait_for_timeout(500)
                 page.screenshot(path=output/f"{width}-{name}.png")
+                if name == "proxies":
+                    probed = {node for call in requests if call.get("method") == "panel.delays"
+                              for node in call["arguments"]["nodes"]}
+                    assert len(probed) == 30, len(probed)
+                    page.mouse.click(1240, 32)
+                    page.wait_for_timeout(450)
+                    page.mouse.click(1156, 57)
+                    page.wait_for_timeout(800)
+                    page.screenshot(path=output/"proxy-settings.png")
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(600)
             if not dark:
                 page.mouse.click(120, 123)
                 page.wait_for_timeout(600)

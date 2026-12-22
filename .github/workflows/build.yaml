@@ -2,6 +2,10 @@ name: Flutter panel
 on:
   workflow_dispatch:
     inputs:
+      harmony_run:
+        description: Retry HAP packaging from a same-branch run with matching engine and panel sources
+        type: string
+        default: ''
       harmony:
         description: Cross-compile the local Rust service for HarmonyOS ARM64
         type: boolean
@@ -99,7 +103,7 @@ jobs:
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi
   client:
-    if: ${{ !inputs.rust || inputs.harmony }}
+    if: ${{ !inputs.harmony_run && (!inputs.rust || inputs.harmony) }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -156,7 +160,13 @@ jobs:
           if-no-files-found: error
 
   harmony-local:
-    if: inputs.harmony
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      ((inputs.harmony && needs.rust.result == 'success' && needs.client.result == 'success') ||
+       (inputs.harmony_run && !inputs.rust && !inputs.harmony))
+    permissions:
+      actions: read
+      contents: read
     needs: [rust, client]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -164,17 +174,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: git submodule update --init apps/funclash-client
+      - name: Check source compatibility before reusing test artifacts
+        if: inputs.harmony_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.harmony_run }}
+        run: |
+          set -euo pipefail
+          [[ $PREVIOUS =~ ^[0-9]+$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS" | jq -er --arg branch "$GITHUB_REF_NAME" '
+            select(.path == ".github/workflows/build.yaml" and .head_branch == $branch and .event == "workflow_dispatch") | .head_sha')
+          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$sha"
+          git diff --exit-code --quiet "$sha" HEAD -- apps/funroute apps/funclash-api Cargo.toml Cargo.lock tools/harmony-core.sh
+          echo "OLD_CLIENT=$(git rev-parse "$sha:apps/funclash-client")" >> "$GITHUB_ENV"
+      - run: |
+          git submodule update --init apps/funclash-client
+          if [[ -n ${OLD_CLIENT:-} ]]; then
+            git -C apps/funclash-client diff --exit-code --quiet "$OLD_CLIENT" HEAD -- controller harmony/local/host.c
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: harmony-libraries
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.harmony_run || github.run_id }}
           path: apps/funclash-client/harmony/entry/libs/arm64-v8a
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: flutter-panel
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.harmony_run || github.run_id }}
           path: apps/funclash-client
       - working-directory: apps/funclash-client
         run: |
+          mkdir -p harmony/entry/src/main/resources/rawfile/panel
           unzip -q panel.zip -d harmony/entry/src/main/resources/rawfile/panel
           bash harmony/assemble.sh local
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

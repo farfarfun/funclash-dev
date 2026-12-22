@@ -40,9 +40,12 @@ jobs:
           test "$#" -eq 2
           for file in "$@"; do
             "$signer" verify --print-certs "$file" > report
-            grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [a-f0-9]{64}$' report > "$file.certs"
+            awk '/certificate SHA-256 digest:/ && !/Source Stamp/ {print tolower($NF)}' report | sort -u > "$file.certs"
+            grep -Ex '[0-9a-f]{64}' "$file.certs"
             "${signer%/*}/aapt" dump badging "$file" > badging
-            grep -Fx "native-code: 'arm64-v8a'" badging
+            unzip -Z1 "$file" > libs
+            grep -Fx 'lib/arm64-v8a/libfunclash_core.so' libs
+            grep -Fx 'lib/arm64-v8a/libapp.so' libs
             grep -F "package: name='com.farfarfun.funclash' versionCode=" badging
             code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" badging)
             [[ $code =~ ^[1-9][0-9]*$ ]]

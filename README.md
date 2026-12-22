@@ -12,7 +12,7 @@
 flowchart TB
   UI["原生应用 · Flutter / Riverpod"]
   Panel["浏览器面板或应用内控制端"]
-  Harmony["HarmonyOS · ArkUI 连接页"] -->|ArkWeb 加载内置资源| Panel
+  Harmony["HarmonyOS · ArkUI 首页与设置"] -->|ArkWeb 加载内置资源| Panel
   Panel -->|认证会话| Host["原生面板服务 · PanelHost"]
   Host -->|允许的命令| UI
   UI -->|桌面 RPC| Desktop["FunClashCore 子进程"]
@@ -20,7 +20,10 @@ flowchart TB
   Desktop --> Core["原生 Rust 宿主 · client/core"]
   VPN -->|JNI| Core
   Panel -->|WebSocket /bridge| API["独立服务 · CLI + API"]
-  Harmony -.->|本机 VPN 版 · N-API| API
+  Harmony -->|N-API| Settings["api/harmony · 参数校验、迁移和保存"]
+  Settings -->|沙箱 Unix 套接字| Runtime["api/control · 会话校验"]
+  Runtime -->|状态、诊断和连接操作| Service
+  Settings -->|网卡和引擎配置快照| OHVPN
   Harmony -.->|用户授权| OHVPN["VpnExtensionAbility"]
   OHVPN -->|系统隧道描述符副本| Service
   API --> Service["Rust 服务 · api/service"]
@@ -71,7 +74,8 @@ flowchart TB
 | v3.0.14 | [#12 Rust 业务逻辑下沉与全平台优化](https://github.com/farfarfun/funclash-dev/issues/12) |
 | v3.0.15 | [#13 业务逻辑下沉、增量刷新和端口冲突处理](https://github.com/farfarfun/funclash-dev/issues/13) |
 | v3.0.16 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
-| v3.0.17 开发中 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
+| v3.0.17 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
+| v3.0.18 | [#16 鸿蒙本机 VPN、网络设置、运行状态与 Rust 业务逻辑迁移](https://github.com/farfarfun/funclash-dev/issues/16) |
 
 ## 开发分支验收
 

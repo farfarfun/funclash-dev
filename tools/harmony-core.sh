@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 target=aarch64-unknown-linux-ohos
+profile=${1:-dev}
+[[ $profile == dev || $profile == release ]]
 rustup target add "$target"
 image=$(grep -oE 'ghcr.io/dalongzhuazi/harmonyos-ci@sha256:[0-9a-f]{64}' apps/funclash-client/harmony/assemble.sh)
 docker pull "$image" >/dev/null
@@ -22,11 +24,11 @@ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_OHOS_LINKER="$CC_aarch64_unknown_linux
 export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos="$sdk/build/cmake/ohos.toolchain.cmake"
 "$CC_aarch64_unknown_linux_ohos" -fPIC -c apps/funclash-client/harmony/local/host.c -o "$RUNNER_TEMP/host.o"
 log="$RUNNER_TEMP/ohos-build.log"
-if ! cargo rustc --locked --target "$target" -p funclash-api --crate-type cdylib >"$log" 2>&1; then
+if ! cargo rustc --profile "$profile" --locked --target "$target" -p funclash-api --crate-type cdylib >"$log" 2>&1; then
   grep -E '^error(\[E[0-9]+\])?:|CMake Error|ld.lld: error:|fatal error:' "$log" | sed -E 's@/[^ ]+@<path>@g' | head -25 || true
   exit 1
 fi
-lib="target/$target/debug/libfunclash_api.so"
+lib="target/$target/${profile/dev/debug}/libfunclash_api.so"
 readelf -h "$lib" | grep 'Machine:.*AArch64'
 readelf --dyn-syms -W "$lib" | grep -E " funclash_open$"
 readelf --dyn-syms -W "$lib" | grep -E " funclash_close$"

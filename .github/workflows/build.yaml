@@ -50,6 +50,19 @@ jobs:
           mkdir -p apps/funroute
           curl --silent --fail --proto '=https' --retry 2 "$ARCHIVE" | tar -xz --strip-components=1 -C apps/funroute 2>/dev/null
           test -s apps/funroute/Cargo.toml
+      - name: Review public Rust dependency licenses across locked targets
+        working-directory: apps/funclash-client
+        run: |
+          set -euo pipefail
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          for manifest in core/Cargo.toml plugins/rust_api/rust/Cargo.toml; do
+            cargo metadata --locked --format-version 1 --manifest-path "$manifest" 2>/dev/null |
+              jq -c '.packages[] | select(.source == "registry+https://github.com/rust-lang/crates.io-index") |
+                {id, license: (.license // (if .license_file then "license-file" else "missing" end))}' >> "$report"
+          done
+          jq -rs 'unique_by(.id) | group_by(.license)[] | [length, .[0].license] | @tsv' "$report"
+          jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
       - name: Test shared routing and probes
         run: cargo test --locked -p funclash-common -- --show-output
       - name: Test service and host

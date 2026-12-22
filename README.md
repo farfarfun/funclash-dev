@@ -2,7 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。原生客户端、平台工程、核心宿主和多设备模块都在 [funclash-client](apps/funclash-client) 中维护。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.15.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.16.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 
@@ -65,7 +65,7 @@ flowchart TB
 | v3.0.13 | [#11 大幅优化原生应用与远程面板的界面和交互](https://github.com/farfarfun/funclash-dev/issues/11) |
 | v3.0.14 | [#12 Rust 业务逻辑下沉与全平台优化](https://github.com/farfarfun/funclash-dev/issues/12) |
 | v3.0.15 | [#13 业务逻辑下沉、增量刷新和端口冲突处理](https://github.com/farfarfun/funclash-dev/issues/13) |
-| v3.0.16 计划 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
+| v3.0.16 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
 
 ## 开发分支验收
 
@@ -79,7 +79,7 @@ python3 tools/assemble.py verify --platform all
 
 原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.15 基线保留 Flutter 3.47.6。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
 
-原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.14 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
+原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。Android x64 在模拟器上以同一临时身份重签 v3.0.15 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
 控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器先测 v3.0.15 再测候选。首次采样耗时、后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，单轮波动仍需复核。
 

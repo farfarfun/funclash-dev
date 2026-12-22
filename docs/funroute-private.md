@@ -35,7 +35,7 @@ python3 tools/assemble.py build --platform release
 python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM"
 ```
 
-4. 调度器等待首批检查和 Android、Linux、鸿蒙远程管理版构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
+4. 调度器等待首批检查和 Android、Linux、鸿蒙本机 VPN 版构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
 5. 其余任务按完成情况进入单独校验与签名。补包必须匹配已发布的提交清单、许可和同名文件摘要，只追加缺失的安装包。每次补包更新 SHA256SUMS 与下载表。GitHub 更新多个附件和说明时存在短暂的不一致窗口。若中途失败，使用同一命令仅指定待补目标及原运行编号，不再传入 `--base`。已上传的同名包若摘要不同会拒绝覆盖。
 6. 构建任务未获得运行器或无法拉取引擎时，调度器最多尝试三次。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-arm64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
 7. 如调度器被强制中止，检查并清理残留的临时授权。组装仓库使用 `FUNCLASH_ANDROID_URL`、`FUNCLASH_RELEASE_URL`，工作区使用 `FUNCLASH_UPGRADE_URL`、`FUNCLASH_DESKTOP_URL`、`FUNCLASH_SIGNED_URL`。保留长期签名材料。
@@ -65,6 +65,8 @@ python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM
 
 ## 上传鸿蒙分发包
 
-在 [Upload signed APP to AppGallery Connect](https://github.com/farfarfun/funclash/actions/workflows/harmony-upload.yaml) 选择 master，填写产品仓库中已成功的鸿蒙签名任务或首批发布任务的运行编号。仅在需要更新华为草稿时手动触发。工作流需要 HUAWEI_APP_ID、AGC_CLIENT_ID 和 AGC_CLIENT_SECRET。后两项来自团队 API 客户端，凭据文件保存在仓库外。
+每次正式版首批附件发布成功后，产品仓库自动将同一次构建的签名 APP 上传到华为草稿。工作流核对包名、校验和与版本，确认 APP 内的 HAP 和正式 Release 附件一致，并等待华为解析后回读版本号和构建号。Windows 和 macOS 补包跳过上传。工作流只更新草稿，不提交审核、上架或邀请测试者。
 
-上传任务核对签名产物和包名，向华为上传 APP 并关联草稿，等待服务端解析。任务不会提交审核、公开上架或邀请测试者。如果日志中已出现软件包 ID，先按该 ID 在华为后台核对状态，避免重复上传。
+上传失败时保留已发布的 GitHub Release。若日志中已有软件包 ID，先在华为后台核对状态，避免重复关联。确认未关联时可在原运行中重试失败的上传任务。独立补传可在 [Upload signed APP to AppGallery Connect](https://github.com/farfarfun/funclash/actions/workflows/harmony-upload.yaml) 选择 master，填写产品仓库中已成功的鸿蒙签名任务或首批发布任务的运行编号。
+
+工作流需要 HUAWEI_APP_ID、AGC_CLIENT_ID 和 AGC_CLIENT_SECRET。后两项来自团队 API 客户端，凭据文件保存在仓库外。

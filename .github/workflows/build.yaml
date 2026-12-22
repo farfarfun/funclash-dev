@@ -118,6 +118,7 @@ jobs:
         run: |
           git submodule update --init apps/funclash-client apps/funclash
           python3 apps/funclash/test_publish.py
+          python3 apps/funclash/test_agc_upload.py
           (cd apps/funclash && bash test_notarize.sh)
           grep -q '^Copyright (c) ' apps/funclash-client/controller/LICENSE
           grep -Fq "SIL OPEN FONT LICENSE" apps/funclash-client/controller/NOTICE

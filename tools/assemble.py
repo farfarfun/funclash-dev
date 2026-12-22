@@ -68,7 +68,7 @@ def build(platform, verify=False, retry=None):
             raise SystemExit("Expected a failed matrix with the reviewed workflow revision")
         subprocess.run(["git", "merge-base", "--is-ancestor", workspace, head], check=True)
         subprocess.run(["git", "diff", "--quiet", workspace, head, "--", "apps", "Cargo.toml",
-                        "Cargo.lock", "tools/check_bundle.py"], check=True)
+                        "Cargo.lock", "tools/check_bundle.py", "tools/harmony-core.sh"], check=True)
     secret = "FUNROUTE_SOURCE_URL"
     if platform != "checks":
         if any(entry["name"] == secret for entry in api(repo.split("/")[1] + "/actions/secrets")["secrets"]):
@@ -181,7 +181,7 @@ if __name__ == "__main__":
     if run["head_sha"] != output("git", "rev-parse", "HEAD:apps/funclash-client"):
         raise SystemExit("Client workflow revision differs")
     subprocess.run(["git", "diff", "--exit-code", workspace, "HEAD", "--", "apps", "Cargo.toml",
-                    "Cargo.lock", "tools/check_bundle.py"], check=True)
+                    "Cargo.lock", "tools/check_bundle.py", "tools/harmony-core.sh"], check=True)
     artifacts = {a["name"]: a for a in api(f"funclash-client/actions/runs/{args.run}/artifacts")["artifacts"]}
     repo = "farfarfun/funclash" if args.target == "android" else "farfarfun/funclash-dev"
     if api("funclash-dev/commits/master")["sha"] != output("git", "rev-parse", "HEAD"):

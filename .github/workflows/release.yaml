@@ -44,7 +44,7 @@ jobs:
             test "$(git rev-parse "HEAD:apps/$app")" = "$(git -C "apps/$app" rev-parse 'FETCH_HEAD^{commit}')"
           done
           [[ $WORKSPACE =~ ^[0-9a-f]{40}$ ]]
-          git diff --exit-code "$WORKSPACE" HEAD -- apps Cargo.toml Cargo.lock tools/check_bundle.py
+          git diff --exit-code "$WORKSPACE" HEAD -- apps Cargo.toml Cargo.lock tools/check_bundle.py tools/harmony-core.sh
       - name: Import native desktop packages
         env:
           PRODUCT_URL: ${{ secrets.FUNCLASH_DESKTOP_URL }}

@@ -20,7 +20,7 @@ flowchart TB
   Desktop --> Core["原生 Rust 宿主 · client/core"]
   VPN -->|JNI| Core
   Panel -->|WebSocket /bridge| API["独立服务 · CLI + API"]
-  Harmony -.->|本机实验包 · N-API| API
+  Harmony -.->|本机 VPN 版 · N-API| API
   Harmony -.->|用户授权| OHVPN["VpnExtensionAbility"]
   OHVPN -->|系统隧道描述符副本| Service
   API --> Service["Rust 服务 · api/service"]
@@ -45,7 +45,7 @@ flowchart TB
 
 - **桌面**　Flutter 通过 `lib/core/desktop/` 管理核心子进程，并用 RPC 下发配置和查询状态。系统代理和提权操作由平台适配层处理。
 - **Android**　Flutter 提交启动或停止请求，原生 `ServiceState` 按最新意图协调 VPN 服务。服务经 JNI 调用 Rust 核心。
-- **HarmonyOS**　[独立 HAP 工程](apps/funclash-client/harmony/README.md)与 `controller/` 共用客户端提交。连接后加载本地 Flutter Web 面板，经同源 WSS 管理远程主机。[本机实验包](docs/harmony-local.md)还支持授权系统 VPN，让其他应用按本机规则转发。该路径需在鸿蒙真机上验证。[HAP 工作流](https://github.com/farfarfun/funclash-client/actions/workflows/harmony.yaml) 独立构建未签名包。产品仓库签署 HAP 和 APP，核对证书链与 AppGallery 发布 Profile 后，随首批附件提供签名 HAP 直链和校验摘要。手机安装仍需华为分发渠道。
+- **HarmonyOS**　[独立 HAP 工程](apps/funclash-client/harmony/README.md)与 `controller/` 共用客户端提交。连接后加载本地 Flutter Web 面板，经同源 WSS 管理远程主机。[本机 VPN 版](docs/harmony-local.md)还支持授权系统 VPN，让其他应用按本机规则转发。该路径需在鸿蒙真机上验证。[HAP 工作流](https://github.com/farfarfun/funclash-client/actions/workflows/harmony.yaml) 独立构建未签名包。产品仓库签署 HAP 和 APP，核对证书链与 AppGallery 发布 Profile 后，随首批附件提供签名 HAP 直链和校验摘要。首批正式附件发布后，签名 APP 自动上传到华为 AppGallery Connect 草稿。手机安装仍需华为分发渠道。
 - **远程控制**　原生面板通过 `lib/remote/panel_host.dart` 接入本机能力。多设备控制端通过 `controller/lib/remote/device.dart` 为每台设备维护独立会话。连接独立服务时使用[已认证的协议](https://github.com/farfarfun/funclash-api#funclash-api)，订阅数据保存在对应主机。
 - **端口**　混合代理默认使用 7890，管理面板默认使用 8818。两者分别配置。原生面板和局域网共享默认关闭。
 
@@ -102,7 +102,7 @@ python3 tools/assemble.py build --platform checks
 python3 tools/assemble.py build --platform release
 ```
 
-`release` 同时调度首批 Android 和 Linux、Windows x64 和 macOS ARM64 三个任务。公共检查任务生成两端 Dart 文件和桌面面板，其他目标按提交、SDK、锁文件和摘要复用。初次发布与补包共用一个版本标签。开发分支的整组验证使用 `--platform all`。仅在输入不变且同一运行的其他产物仍有效时重跑失败目标。
+`release` 同时调度首批 Android、Linux 和 HarmonyOS、Windows x64 和 macOS ARM64 三个任务。公共检查任务生成两端 Dart 文件和桌面面板，其他目标按提交、SDK、锁文件和摘要复用。初次发布与补包共用一个版本标签。开发分支的整组验证使用 `--platform all`。仅在输入不变且同一运行的其他产物仍有效时重跑失败目标。
 
 正式签名、标签校验、发布与下载验证见[发布流程](docs/funroute-private.md)。仅运行测试选择 `checks`。可单独选择目标进行编译验证。公开 Actions 中的单平台产物保留 1 天，正式发布汇总包保留 3 天。
 

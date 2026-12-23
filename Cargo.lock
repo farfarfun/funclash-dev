@@ -1703,6 +1703,7 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
+ "funclash-common",
  "funclash-service",
  "rand 0.9.5",
  "serde",

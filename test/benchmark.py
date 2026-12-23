@@ -150,6 +150,11 @@ with sync_playwright() as playwright:
         results[label + ' renderer task (ms)'] = round(1000 * (after['TaskDuration'] - before['TaskDuration']), 1)
         results[label + ' response (bytes)'] = size
         print(label, {k: v for k, v in results.items() if k.startswith(label)})
+        return start
+
+    def card_fills():
+        # Sample the background clear of the node name, checkmark and delay chip.
+        return tuple(page.screenshot(clip=dict(x=x, y=155, width=8, height=8)) for x in (360, 774))
 
     page.add_init_script("""window.WebSocket = class extends WebSocket {
       constructor(...args) {
@@ -190,12 +195,18 @@ with sync_playwright() as playwright:
     for label, key in [('Unchanged', 'unchanged'), ('Selection', 'selections')]:
         page.evaluate('window.proxyPainted = false')
         if key == 'selections':
+            selected, idle = card_fills()
+            assert selected != idle, 'Tokyo 01 was not visibly selected'
             change.set()
         measure.set()
         asyncio.run_coroutine_threadsafe(
             socket.send_json({'c': 'core', 'p': {'service': service}}), loop,
         ).result(timeout=5)
-        capture(label, key)
+        sent_at = capture(label, key)
+        if key == 'selections':
+            while card_fills() != (idle, selected):
+                assert perf_counter() - sent_at < 5, 'selection did not move to Tokyo 03'
+            results['Selection confirmed by screenshot (ms)'] = round((perf_counter() - sent_at) * 1000, 1)
         page.wait_for_timeout(500)
     page.mouse.move(720, 400)
     page.evaluate("""() => {
@@ -285,6 +296,7 @@ if os.getenv('SAMPLE'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             for metric, value in results.items():
                 print(f'| {nodes} | {metric} | {baseline[metric]} | {value} |', file=summary)
-        for metric in ('First sample (ms)', 'Hidden JS heap (MiB)', 'Scroll P95 (ms)'):
+        for metric in ('First sample (ms)', 'Hidden JS heap (MiB)', 'Scroll P95 (ms)',
+                       'Selection response to two frames (ms)'):
             value = results[metric]
             assert value <= baseline[metric] * 1.5, (nodes, metric, baseline[metric], value)

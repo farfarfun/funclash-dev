@@ -113,11 +113,11 @@ python3 tools/assemble.py verify --platform rust
 python3 tools/assemble.py verify --platform all
 ```
 
-原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.16 基线使用相同 SDK。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
+原生应用和控制端使用 Flutter 3.50.3（Dart 3.14.3）。性能回放的 v3.0.20 基线使用相同 SDK。更新依赖时，在客户端的 feature/next 分支派发 native-build.yaml 的 pub-locks 任务，将两份锁文件一起提交。
 
 原生矩阵核对分支、工作区和客户端提交。单目标可把 `all` 换为目标名。若排队超过临时授权有效期，等上一条命令清理临时 Secret 后再单独调度相应目标。桌面使用独立安全模式副本做启动检查。按需运行 `verify --platform android-x64`，在模拟器上以同一临时身份重签 v3.0.17 和测试副本，核对升级后配置文件、数据库与节点选择，不验证正式密钥连续性。
 
-控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端提交。每档在同一运行器交替测量 v3.0.16 和候选各三轮，报告中位数。后台 JS 堆先按浏览器实际状态采样，再触发垃圾回收记录存活对象占用。后者仅用于定位内存差异。首次采样耗时、回收前的后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。这是识别明显退化的初始阈值，运行器波动仍需复核。
+控制端构建通过后，使用 `gh workflow run benchmark.yaml --ref feature/next -f candidate=运行编号` 回放相同客户端和 API 提交。使用 `-f candidate=api` 可单独测量 Rust 订阅导入、选择和 DNS 过滤。浏览器每档在同一运行器交替测量 v3.0.20 和候选各三轮，报告中位数。后台 JS 堆先按浏览器实际状态采样，再触发垃圾回收记录存活对象占用。后者仅用于定位内存差异。节点选择回包到两帧的耗时、首次采样耗时、回收前的后台 JS 堆或滚动 P95 超过对照的 1.5 倍会导致检查失败。另核对首行选中态确实从 Tokyo 01 移到 Tokyo 03，单列含截图的确认耗时。这是识别明显退化的初始阈值，运行器波动仍需复核。
 
 ## 原生主线的构建与下载
 

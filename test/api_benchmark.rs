@@ -14,13 +14,6 @@ fn median(mut run: impl FnMut()) -> u128 {
     times[2]
 }
 
-#[cfg(baseline)]
-fn select(picks: &Picks) {
-    let token = picks.choose("group".into(), "A".into(), "B".into(), false);
-    assert_eq!(picks.settle("group", token, true, "B"), None);
-}
-
-#[cfg(not(baseline))]
 fn select(picks: &Picks) {
     use std::{
         future::{ready, Future},

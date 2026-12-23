@@ -131,6 +131,10 @@ with patch("builtins.print") as log:
         **queue, "name": "macos", "created_at": start, "started_at": start, "completed_at": end, "runner_id": 0,
     }])
     log.assert_called_with("macos", "queue=14s execution=0s (no runner)")
+    report({"html_url": "fixture", "updated_at": end, "conclusion": "success"}, [{
+        "name": "collect", "conclusion": "success", "created_at": end, "started_at": start, "completed_at": ready,
+    }])
+    log.assert_called_with("collect", "reused from previous attempt")
 
 
 def check_limit(attempts, expected, failed):

@@ -45,7 +45,10 @@ def report(info, jobs):
             continue
         if not job.get("started_at") or not job.get("completed_at") or job["conclusion"] == "skipped":
             continue
-        queued = elapsed(job["created_at"], job["started_at"])
+        if elapsed(job["created_at"], job["completed_at"]) < 0:
+            print(job["name"], "reused from previous attempt")
+            continue
+        queued = max(0, elapsed(job["created_at"], job["started_at"]))
         duration = elapsed(job["started_at"], job["completed_at"])
         print(job["name"], f"queue={queued}s execution={duration}s")
         for step in job.get("steps", []):

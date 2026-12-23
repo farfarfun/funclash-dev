@@ -19,6 +19,7 @@ def check(conclusion, platform="release", status="in_progress"):
             "conclusion": conclusion, "html_url": "https://example.org/1", "run_attempt": 1,
         },
         "funclash-client/actions/secrets": {"secrets": []},
+        "funclash-client/environments/engine-macos/secrets": {"secrets": []},
         "funclash-client/actions/runs/1/attempts/2/jobs": {"jobs": [{"status": status}]},
     }
 
@@ -76,7 +77,10 @@ def check_batches():
         "funclash-dev/commits/master": {"sha": workspace},
         "funclash-client/commits/master": {"sha": client},
         "funclash-client/actions/secrets": {"secrets": []},
+        "funclash-client/environments/engine-macos/secrets": {"secrets": []},
         "funclash-client/actions/runs/1/jobs": {"jobs": [{"status": "in_progress"}]},
+        "funclash-client/actions/runs/3/attempts/1/jobs": {
+            "jobs": [{"name": "package (macos-arm64)", "status": "in_progress"}]},
     }
 
     def output(*args):
@@ -96,7 +100,7 @@ def check_batches():
             {"workspace": workspace, "platform": "release-" + target, "panel": "1"}
             for target in ("windows-x64", "macos-arm64")
         ]
-        assert command.call_args.args[0][:4] == ["gh", "secret", "delete", "FUNROUTE_SOURCE_URL"]
+        assert [call.args[0][3] for call in command.call_args_list[-2:]] == ["FUNROUTE_SOURCE_URL", "FUNROUTE_MAC_URL"]
         command.reset_mock()
         data["funclash-client/commits/master"]["sha"] = workspace
         try:
@@ -109,6 +113,30 @@ def check_batches():
 
 
 check_batches()
+
+
+def check_mac_queue():
+    queued = {"jobs": [{"name": "package (macos-arm64)", "status": "queued"}]}
+    ready = {"jobs": [{"name": "package (macos-arm64)", "status": "in_progress"}]}
+    with (patch("assemble.api", side_effect=[queued] * 44 + [ready]),
+          patch("time.sleep") as sleep, patch("assemble.signed_url") as renew):
+        assemble.await_mac(3, 2, renew)
+        assert sleep.call_count == 45 and renew.call_count == 5
+    with (patch("assemble.api", return_value={"secrets": []}), patch("subprocess.run") as command,
+          patch("assemble.signed_url", side_effect=[
+              "https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/abc?fixture",
+              "https://example.org/unexpected"])):
+        try:
+            with assemble.engine_grant("farfarfun/funclash-client", "abc", mac=True) as renew:
+                renew()
+        except SystemExit as error:
+            assert "Unexpected source" in str(error)
+        else:
+            raise AssertionError("Invalid renewal accepted")
+        assert command.call_args.args[0][2:4] == ["delete", "FUNROUTE_MAC_URL"]
+
+
+check_mac_queue()
 
 
 start = "2026-12-21T23:59:58Z"

@@ -1,6 +1,7 @@
 """Dispatch assembly with expiring, read-only GitHub artifact URLs."""
 
 import argparse
+from contextlib import ExitStack, contextmanager
 import json
 import re
 import subprocess
@@ -41,6 +42,44 @@ def signed_url(url):
 SUPPLEMENTS = ("windows-x64", "macos-arm64")
 
 
+@contextmanager
+def engine_grant(repo, engine, mac=False):
+    scope = ["--env", "engine-macos"] if mac else []
+    prefix = "environments/engine-macos/" if mac else "actions/"
+    secret = "FUNROUTE_MAC_URL" if mac else "FUNROUTE_SOURCE_URL"
+    entries = api(f"{repo.split('/')[1]}/{prefix}secrets")["secrets"]
+    if any(entry["name"] == secret for entry in entries):
+        raise SystemExit("An engine validation is already in progress")
+
+    def renew():
+        link = signed_url(f"https://api.github.com/repos/farfarfun/funroute/tarball/{engine}")
+        if not link.startswith(f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{engine}?"):
+            raise SystemExit("Unexpected source archive location")
+        subprocess.run(["gh", "secret", "set", secret, "-R", repo, *scope], input=link, text=True, check=True)
+
+    renew()
+    try:
+        yield renew
+    finally:
+        subprocess.run(["gh", "secret", "delete", secret, "-R", repo, *scope], check=True)
+
+
+def await_mac(run, attempt, renew):
+    path = f"funclash-client/actions/runs/{run}/attempts/{attempt}/jobs"
+    for poll in range(120):
+        time.sleep(15)
+        jobs = api(path)["jobs"]
+        mac = [job for job in jobs if job["name"].startswith("package (macos-")]
+        if mac and all(job["status"] in ("in_progress", "completed") for job in mac):
+            return
+        if jobs and all(job["status"] == "completed" for job in jobs):
+            return
+        if poll % 8 == 7:
+            renew()
+            print(f"Renewed macOS checkout grant for run {run}", flush=True)
+    raise SystemExit("Timed out waiting for macOS runner")
+
+
 def build(platform, verify=False, retry=None):
     branch = "feature/next" if verify else "master"
     rust = verify and platform in ("rust", "soak", "version-locks", "harmony-core")
@@ -69,16 +108,15 @@ def build(platform, verify=False, retry=None):
         subprocess.run(["git", "merge-base", "--is-ancestor", workspace, head], check=True)
         subprocess.run(["git", "diff", "--quiet", workspace, head, "--", "apps", "Cargo.toml",
                         "Cargo.lock", "tools/check_bundle.py", "tools/harmony-core.sh"], check=True)
-    secret = "FUNROUTE_SOURCE_URL"
-    if platform != "checks":
-        if any(entry["name"] == secret for entry in api(repo.split("/")[1] + "/actions/secrets")["secrets"]):
-            raise SystemExit("An engine validation is already in progress")
-        engine = output("git", "rev-parse", "HEAD:apps/funroute")
-        link = signed_url(f"https://api.github.com/repos/farfarfun/funroute/tarball/{engine}")
-        if not link.startswith(f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{engine}?"):
-            raise SystemExit("Unexpected source archive location")
-        subprocess.run(["gh", "secret", "set", secret, "-R", repo], input=link, text=True, check=True)
-    try:
+    with ExitStack() as grants:
+        mac_only = platform.startswith(("macos-", "release-macos-"))
+        renew_mac = None
+        if platform != "checks":
+            engine = output("git", "rev-parse", "HEAD:apps/funroute")
+            if mac_only or platform == "all" or (platform == "release" and not retry):
+                renew_mac = grants.enter_context(engine_grant(repo, engine, mac=True))
+            if not mac_only:
+                grants.enter_context(engine_grant(repo, engine))
         workflow = "build.yaml" if rust else "native-build.yaml"
         fields = ["-f", "rust=true"] if rust else ["-f", f"workspace={head}", "-f", f"platform={platform}"]
         if rust and platform == "version-locks":
@@ -100,9 +138,14 @@ def build(platform, verify=False, retry=None):
                     extra = output(*dispatch, "-f", f"workspace={head}", "-f", f"platform=release-{target}",
                                    "-f", f"panel={base}")
                     print(target, extra, flush=True)
+                    if target == "macos-arm64":
+                        mac_run = int(extra.rsplit("/", 1)[-1])
         print(url, flush=True)
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
+            if renew_mac:
+                await_mac(mac_run if platform == "release" else run,
+                          previous["run_attempt"] + 1 if retry else 1, renew_mac)
             for _ in range(60):
                 time.sleep(5)
                 path = f"{repo.split('/')[1]}/actions/runs/{run}"
@@ -126,9 +169,6 @@ def build(platform, verify=False, retry=None):
             else:
                 if verify:
                     raise SystemExit("Timed out waiting for engine checkout")
-    finally:
-        if platform != "checks":
-            subprocess.run(["gh", "secret", "delete", secret, "-R", repo], check=True)
 
 
 def share(repo, secret, product, source="funclash-client"):

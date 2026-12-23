@@ -6,20 +6,20 @@ import sys
 from unittest.mock import patch
 
 
-def check(conclusion):
+def check(conclusion, platform="release", status="in_progress"):
     workspace = "a" * 40
     client = "b" * 40
     data = {
         "funclash-dev/commits/master": {"sha": workspace},
         "funclash-client/commits/master": {"sha": client},
         "funclash-client/actions/runs/1": {
-            "display_title": f"Native release · {workspace}",
+            "display_title": f"Native {platform} · {workspace}",
             "path": ".github/workflows/native-build.yaml",
             "event": "workflow_dispatch", "head_branch": "master", "head_sha": client,
             "conclusion": conclusion, "html_url": "https://example.org/1", "run_attempt": 1,
         },
         "funclash-client/actions/secrets": {"secrets": []},
-        "funclash-client/actions/runs/1/attempts/2/jobs": {"jobs": [{"status": "in_progress"}]},
+        "funclash-client/actions/runs/1/attempts/2/jobs": {"jobs": [{"status": status}]},
     }
 
     def output(command, **kwargs):
@@ -29,9 +29,9 @@ def check(conclusion):
             return client if command[-1].endswith("funclash-client") else workspace
         return json.dumps(data[command[-1].removeprefix("repos/farfarfun/")])
 
-    with (patch("sys.argv", ["assemble.py", "retry", "1", "--platform", "release"]),
+    with (patch("sys.argv", ["assemble.py", "retry", "1", "--platform", platform]),
           patch("subprocess.check_output", output), patch("subprocess.run") as run,
-          patch("time.sleep"), patch("urllib.request.build_opener") as opener):
+          patch("time.sleep") as sleep, patch("urllib.request.build_opener") as opener):
         from urllib.error import HTTPError
         url = f"https://codeload.github.com/farfarfun/funroute/legacy.tar.gz/{workspace}?test"
         opener.return_value.open.side_effect = HTTPError("", 302, "", {"Location": url}, None)
@@ -46,10 +46,12 @@ def check(conclusion):
         commands = [call.args[0][:4] for call in run.call_args_list]
         assert ["gh", "run", "rerun", "1"] in commands
         assert commands[-1] == ["gh", "secret", "delete", "FUNROUTE_SOURCE_URL"]
+        sleep.assert_called_once_with(5)
 
 
 check("success")
 check("failure")
+check("failure", "release-macos-arm64", "queued")
 
 sys.path.insert(0, "tools")
 from deliver import elapsed, report, retryable, wait
@@ -59,6 +61,8 @@ expired = {"conclusion": "failure", "steps": [
 assert retryable([queue, expired])
 assert not retryable([queue, {"conclusion": "failure", "steps": []}])
 assert not retryable([{"conclusion": "cancelled", "steps": [{"name": "Build", "conclusion": "cancelled"}]}])
+assert not retryable([{**queue, "runner_id": 9}])
+assert not retryable([{"conclusion": "failure", "steps": [{"name": "Sign", "conclusion": "failure"}]}])
 
 import assemble
 
@@ -123,6 +127,10 @@ with patch("builtins.print") as log:
     log.assert_any_call("windows", "queue=4s execution=10s")
     log.assert_any_call(" ", "Attest the final package digests", 10, "s")
     log.assert_called_with(" ", "Sign and check", 10, "s")
+    report({"html_url": "fixture", "updated_at": end, "conclusion": "failure"}, [{
+        **queue, "name": "macos", "created_at": start, "started_at": start, "completed_at": end, "runner_id": 0,
+    }])
+    log.assert_called_with("macos", "queue=14s execution=0s (no runner)")
 
 
 def check_limit(attempts, expected, failed):
@@ -134,7 +142,7 @@ def check_limit(attempts, expected, failed):
              "run_attempt": attempt, "html_url": "fixture", "updated_at": end},
             {"jobs": [] if success else [expired]},
         ])
-    with (patch("deliver.api", side_effect=responses), patch("subprocess.run") as command):
+    with (patch("deliver.api", side_effect=responses), patch("subprocess.run") as command, patch("time.sleep")):
         try:
             wait("funclash-client", 42, "release-macos-arm64")
         except RuntimeError as error:
@@ -148,3 +156,41 @@ def check_limit(attempts, expected, failed):
 
 check_limit(2, 1, False)
 check_limit(3, 2, True)
+
+
+def check_independent_batches():
+    from deliver import main
+    failed = {"status": "completed", "conclusion": "failure", "run_attempt": 1,
+              "html_url": "fixture", "updated_at": end}
+    success = {**failed, "conclusion": "success"}
+    expected = iter([
+        ("actions/runs/1", failed), ("actions/runs/1/jobs", {"jobs": [queue]}),
+        ("actions/runs/2", success), ("actions/runs/2/jobs", {"jobs": []}),
+        ("actions/runs/1", failed),
+        ("actions/runs/1", {"status": "queued"}),
+        ("actions/runs/1", {**success, "run_attempt": 2}), ("actions/runs/1/jobs", {"jobs": []}),
+    ])
+
+    def api(repo, path):
+        if path.startswith("commits/"):
+            return {"sha": "fixture"}
+        if path == "releases/latest":
+            return {"tag_name": "v" + version}
+        wanted, response = next(expected)
+        assert path == wanted, (path, wanted)
+        return response
+
+    import tomllib
+    with open("Cargo.toml", "rb") as manifest:
+        version = tomllib.load(manifest)["workspace"]["package"]["version"]
+    with (patch("sys.argv", ["deliver.py", "--windows-x64", "1", "--macos-arm64", "2"]),
+          patch("deliver.api", api), patch("deliver.output", return_value="fixture"),
+          patch("deliver.publish") as publish, patch("subprocess.run") as command, patch("time.sleep")):
+        main()
+        assert [call.args for call in publish.call_args_list] == [
+            (2, "--platform", "macos-arm64"), (1, "--platform", "windows-x64"),
+        ]
+        assert [call.args[0][1] for call in command.call_args_list] == ["tools/assemble.py", "tools/downloads.py"]
+
+
+check_independent_batches()

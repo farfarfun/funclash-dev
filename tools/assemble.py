@@ -118,6 +118,9 @@ def build(platform, verify=False, retry=None):
                     if jobs and all(job["status"] == "completed" for job in jobs):
                         raise SystemExit("Engine checkout did not complete")
                     continue
+                # Repository secrets are read at queue time. Delivery polls supplemental runs separately.
+                if jobs and platform.startswith("release-"):
+                    break
                 if jobs and all(job["status"] in ("in_progress", "completed") for job in jobs):
                     break
             else:

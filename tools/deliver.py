@@ -18,10 +18,14 @@ def api(repo, path):
     return github(f"{repo}/{path}")
 
 
+def unassigned(job):
+    return job["conclusion"] == "cancelled" and not job.get("steps") and not job.get("runner_id")
+
+
 def retryable(jobs):
     failed = [job for job in jobs if job["conclusion"] in ("failure", "cancelled", "timed_out")]
     return bool(failed) and all(
-        (job["conclusion"] == "cancelled" and not job.get("steps"))
+        unassigned(job)
         or any(step["name"] == "Fetch the pinned engine for packaging" and step["conclusion"] == "failure"
                for step in job.get("steps", []))
         for job in failed
@@ -35,6 +39,10 @@ def elapsed(start, end):
 def report(info, jobs):
     print(info["html_url"], info["conclusion"], info["updated_at"], flush=True)
     for job in jobs:
+        if unassigned(job) and job.get("created_at") and job.get("completed_at"):
+            queued = elapsed(job["created_at"], job["completed_at"])
+            print(job["name"], f"queue={queued}s execution=0s (no runner)")
+            continue
         if not job.get("started_at") or not job.get("completed_at") or job["conclusion"] == "skipped":
             continue
         queued = elapsed(job["created_at"], job["started_at"])
@@ -42,7 +50,8 @@ def report(info, jobs):
         print(job["name"], f"queue={queued}s execution={duration}s")
         for step in job.get("steps", []):
             if (step["conclusion"] != "skipped" and step.get("started_at") and step.get("completed_at")
-                    and step["name"].startswith(("Generate public", "Restore matching", "Compile the native",
+                    and step["name"].startswith(("Fetch the pinned engine", "Generate public",
+                                                 "Restore matching", "Compile the native",
                                                  "Build the desktop panel", "Stage the matching",
                                                  "Smoke test ", "Compare signed ARM64 APKs",
                                                  "Check the ", "Verify ", "Sign and ", "Attest the ",
@@ -50,25 +59,32 @@ def report(info, jobs):
                 print(" ", step["name"], elapsed(step["started_at"], step["completed_at"]), "s")
 
 
-def wait(repo, run, platform=None):
+def advance(repo, run, platform, attempt):
     path = f"actions/runs/{run}"
+    info = api(repo, path)
+    if info["status"] != "completed" or info["run_attempt"] <= attempt:
+        return attempt
+    jobs = api(repo, path + "/jobs")["jobs"]
+    report(info, jobs)
+    if info["conclusion"] == "success":
+        return None
+    attempt = info["run_attempt"]
+    if attempt >= 3 or info["conclusion"] != "failure" or not retryable(jobs):
+        raise RuntimeError(f"Review failed run {run}")
+    if platform:
+        subprocess.run(["python3", "tools/assemble.py", "retry", str(run), "--platform", platform], check=True)
+    else:
+        subprocess.run(["gh", "run", "rerun", str(run), "--failed", "-R", f"farfarfun/{repo}"], check=True)
+    return attempt
+
+
+def wait(repo, run, platform=None):
     attempt = 0
     for _ in range(360):
-        info = api(repo, path)
-        if info["status"] != "completed" or info["run_attempt"] <= attempt:
-            time.sleep(20)
-            continue
-        jobs = api(repo, path + "/jobs")["jobs"]
-        report(info, jobs)
-        if info["conclusion"] == "success":
+        attempt = advance(repo, run, platform, attempt)
+        if attempt is None:
             return
-        attempt = info["run_attempt"]
-        if attempt >= 3 or info["conclusion"] != "failure" or not retryable(jobs):
-            raise RuntimeError(f"Review failed run {run}")
-        if platform:
-            subprocess.run(["python3", "tools/assemble.py", "retry", str(run), "--platform", platform], check=True)
-        else:
-            subprocess.run(["gh", "run", "rerun", str(run), "--failed", "-R", f"farfarfun/{repo}"], check=True)
+        time.sleep(20)
     raise TimeoutError(run)
 
 
@@ -137,22 +153,23 @@ def main():
     elif latest != tag:
         raise SystemExit("Publish the base batch first")
     pending = {name: getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS}
-    pending = {name: run for name, run in pending.items() if run}
+    pending = {name: (run, 0) for name, run in pending.items() if run}
     errors = []
     deadline = time.monotonic() + 4 * 3600
     while pending:
         if time.monotonic() > deadline:
             raise TimeoutError(list(pending))
-        for name, run in list(pending.items()):
-            if api(CLIENT, f"actions/runs/{run}")["status"] != "completed":
-                continue
-            del pending[name]
+        for name, (run, attempt) in list(pending.items()):
             try:
-                wait(CLIENT, run, "release-" + name)
+                attempt = advance(CLIENT, run, "release-" + name, attempt)
+                if attempt is not None:
+                    pending[name] = (run, attempt)
+                    continue
                 publish(run, "--platform", name)
             except (RuntimeError, subprocess.CalledProcessError, TimeoutError) as error:
                 print(name, error, flush=True)
                 errors.append(name)
+            del pending[name]
         if pending:
             time.sleep(20)
     if errors:

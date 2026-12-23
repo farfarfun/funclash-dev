@@ -2,7 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。[funclash-client](apps/funclash-client) 维护界面、多设备控制端与平台入口，[funclash-api](apps/funclash-api) 维护 Rust 业务逻辑和宿主会话。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.19.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.20.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 

@@ -14,10 +14,14 @@ flowchart TB
   Panel["浏览器面板或应用内控制端"]
   Harmony["HarmonyOS · ArkUI 首页与设置"] -->|ArkWeb 加载内置资源| Panel
   Panel -->|认证会话| Host["原生面板服务 · PanelHost"]
-  Host -->|允许的命令| UI
+  Host -->|按会话复核业务命令| Adapter["桌面宿主适配 · panel_actions"]
+  Adapter -->|订阅、规则、备份| Store
+  Adapter -->|启停、切换、活动分页| Desktop
   UI -->|Flutter Rust Bridge| Profile["api/profile · 配置、订阅与运行决策"]
-  UI -->|Flutter Rust Bridge| Store["api/storage · SQLite、备份与 WebDAV"]
+  UI -->|Flutter Rust Bridge| Store["api/storage · SQLite、设置、备份与 WebDAV"]
   Panel -->|Web 版通过 Worker 加载 Wasm| Profile
+  Common -.-> Profile
+  Service -.-> Profile
   Store -.-> Profile
   UI -->|桌面 RPC| Desktop["FunClashCore 子进程"]
   UI -->|Android 平台通道| VPN["ServiceState / VPN 服务"]
@@ -42,7 +46,7 @@ flowchart TB
 | 仓库 | 职责与主要入口 |
 | --- | --- |
 | [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
-| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 负责 Flutter 与 Rust 之间的桥接、文本编辑和系统集成。 |
+| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用，`controller/` 提供桌面内嵌 Web 面板和多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 负责 Flutter 与 Rust 之间的桥接、文本编辑和系统集成。 |
 | [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`profile/` 管理配置转换、规则合并、订阅更新、节点选择、诊断与启停决策，`storage/` 管理本地 SQLite 事务、旧库升级、归档恢复与 WebDAV，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
 | [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
 | [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
@@ -50,7 +54,20 @@ flowchart TB
 
 ### 运行时分工
 
-- **共享决策**　两端经 [profile::process_request](apps/funclash-api/profile/src/lib.rs) 调用可移植的规则。原生应用与其内嵌控制端调用本地 Rust 库，独立 Web 和鸿蒙面板通过 Worker 调用 Wasm。脚本执行和文件写入交给宿主。界面负责输入、显示、本地化、进度和取消操作。
+### 业务命令与数据归属
+
+| 输入与结果 | funclash-api | 宿主或界面 |
+| --- | --- | --- |
+| 订阅刷新、恢复、激活与删除 | `profile/updates` 决定刷新、重载和停止，`storage` 校验当前记录和代次，事务提交后通知，重启补做清理 | 下载、调用配置校验、执行重载或停止意图 |
+| 自定义导入 | `profile/profile` 解析引用和冲突，`storage/custom` 按预览令牌及库版本一次提交，返回资源任务 | 显示确认，执行下载和本机编译，失败保留已提交的来源供重试 |
+| 节点切换 | `profile/picks` 合并同组请求，引擎确认后持久化，失败回切或重载 | 显示待确认选择，响应最新意图 |
+| 业务设置 | `storage/settings` 校验保存网络、VPN、WebDAV 和补丁，`profile/lifecycle` 决定更新方式 | 主题、布局和窗口偏好由 Flutter 管理。首次打开旧配置时迁移业务字段 |
+| 面板 | `profile/panel` 管理权限、能力和版本检查。`common/activity` 负责搜索、快照和积压恢复 | 每台设备独立认证和重连，只提交业务参数，旧端缺少能力时禁用对应命令 |
+| 备份 | `storage` 负责本机 ZIP 的预览和事务补偿。独立服务和桌面共用加密 WebDAV 订阅清单 | 本机选择文件，面板只显示同步摘要和新增数量 |
+
+原生 SQLite 保持 v3.0.19 的业务表格式，新增当前订阅与清理队列。私有设置与导出数据库隔离。独立服务使用加密的 `profiles.enc`，支持所有者管理配对设备。原生面板沿用宿主令牌，关闭会话撤销待提交操作。协议字段、恢复限制与宿主差异见 [API 说明](apps/funclash-api/README.md#native-activity-contract-v1)。
+
+- **共享决策**　两端经 [profile::process_request](apps/funclash-api/profile/src/lib.rs) 调用可移植的规则。原生应用调用本地 Rust 库，桌面内嵌 Web、独立 Web 和鸿蒙面板通过 Worker 调用 Wasm。脚本执行和文件写入交给宿主。界面负责输入、显示、本地化、进度和取消操作。
 - **数据归属**　原生配置通过 [storage](apps/funclash-api/storage) 读写本机数据库。独立服务通过 [service](apps/funclash-api/service) 管理自己的加密存储。控制端按设备隔离会话，只缓存界面所需的快照和偏好。权限、订阅提交、选择生效与冲突校验由目标主机决定。
 - **桌面**　Flutter 通过 `lib/core/desktop/` 管理核心子进程，并用 RPC 下发配置和查询状态。系统代理和提权操作由平台适配层处理。
 - **Android**　Flutter 提交启动或停止请求，原生 `ServiceState` 按最新意图协调 VPN 服务。服务经 JNI 调用 Rust 核心。
@@ -83,6 +100,7 @@ flowchart TB
 | v3.0.17 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
 | v3.0.18 | [#16 鸿蒙本机 VPN、网络设置、运行状态与 Rust 业务逻辑迁移](https://github.com/farfarfun/funclash-dev/issues/16) |
 | v3.0.19 | [#17 全部可共享业务逻辑迁入 funclash-api](https://github.com/farfarfun/funclash-dev/issues/17) |
+| v3.0.20 | [#18 桌面面板授权、业务操作、存储与活动事件契约](https://github.com/farfarfun/funclash-dev/issues/18) |
 
 ## 开发分支验收
 

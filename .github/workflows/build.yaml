@@ -140,9 +140,13 @@ jobs:
             fi
             grep '^test result:' "$RUNNER_TEMP/host.log"
           }
-          check_host -p funclash-service -p funclash-api -p funclash-native
+          check_host -p funclash-service -p funclash-api -p funclash-native -- --show-output
+          grep -Ex 'storage_p95_us read=[0-9]+ switch=[0-9]+ stop=[0-9]+' "$RUNNER_TEMP/host.log"
+          grep -Ex 'storage_us prepare=[0-9]+ stage=[0-9]+ reload=[0-9]+' "$RUNNER_TEMP/host.log"
           check_host --manifest-path apps/funclash-client/core/Cargo.toml
           if [[ "${{ inputs.soak }}" == true ]]; then
+            CARGO_PROFILE_DEV_DEBUG=0 check_host --manifest-path apps/funroute/Cargo.toml --lib capture_connection_snapshot -- --show-output
+            grep -Ex 'capture count=[0-9]+ lock_ns=[0-9]+ snapshot_us=[0-9]+' "$RUNNER_TEMP/host.log"
             check_host -p funclash-common live_snapshot_soak -- --ignored --show-output
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi

@@ -3,13 +3,41 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Flutter panel run ID to compare with v3.0.19
+        description: Flutter panel run ID or api to replay Rust operations against v3.0.19
         required: true
 permissions:
   contents: read
   actions: read
 jobs:
+  api:
+    if: inputs.candidate == 'api'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare the public API with v3.0.19 on one runner
+        run: |
+          set -euo pipefail
+          git submodule update --init apps/funclash-api
+          for id in baseline candidate; do
+            rev=61bd58a07a9305eb5b66c765e7ee108011b590af
+            flags=('--check-cfg=cfg(baseline)' --cfg baseline)
+            if [[ "$id" == candidate ]]; then
+              rev=$(git rev-parse HEAD:apps/funclash-api)
+              flags=('--check-cfg=cfg(baseline)')
+            fi
+            dst="$RUNNER_TEMP/$id"
+            mkdir -p "$dst/examples"
+            git -C apps/funclash-api archive "$rev:profile" | tar -x -C "$dst"
+            cp test/api_benchmark.rs "$dst/examples/replay.rs"
+            (cd "$dst" && cargo rustc --release --locked --example replay -- "${flags[@]}")
+            echo "$id $rev"
+            /usr/bin/time -f 'peak_rss_kib=%M' "$dst/target/release/examples/replay"
+          done
   measure:
+    if: inputs.candidate != 'api'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

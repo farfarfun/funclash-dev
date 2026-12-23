@@ -32,7 +32,7 @@ def command(process, message):
     return read_line(process)
 
 
-def use_link(link, page, stop=None):
+def use_link(link, page, stop=None, revoked=False):
     address = urlsplit(link)
     assert address.scheme == "https" and address.port == 8818
     parts = parse_qs(address.fragment)
@@ -47,6 +47,9 @@ def use_link(link, page, stop=None):
             assert response.read() == b"panel"
     with connect("wss://" + address.netloc + "/bridge", origin=origin, ssl=tls, proxy=None) as ws:
         ws.send(json.dumps({"hello": {"protocol": 2, "token": parts["token"][0]}}))
+        if revoked:
+            assert json.loads(ws.recv(5))["reject"]["reason"] == "badToken"
+            return
         assert json.loads(ws.recv(5))["welcome"]["protocol"] == 2
         if stop:
             assert command(stop, "off") == "off"
@@ -78,11 +81,19 @@ with tempfile.TemporaryDirectory() as directory:
                 token = parse_qs(local.fragment)["token"][0]
                 owner.send(json.dumps({"hello": {"protocol": 2, "token": token}}))
                 assert json.loads(owner.recv(5))["welcome"]["config"]["owner"]
-                owner.send(json.dumps({"c": "core", "p": {"id": "x", "method": "panel.pair", "arguments": "phone"}}))
-                peer = json.loads(owner.recv(5))["p"]["result"]
-                use_link(link + "&token=" + peer, page=False, stop=child)
-                owner.send(json.dumps({"c": "core", "p": {"id": "y", "method": "panel.devices"}}))
-                assert json.loads(owner.recv(5))["p"]["result"] == []
+                peer = None
+                for _ in range(3):
+                    if peer:
+                        assert command(child, ip) == link
+                        use_link(link + "&token=" + peer, page=False, revoked=True)
+                    owner.send(json.dumps({"c": "core", "p": {"id": "x", "method": "panel.pair", "arguments": "phone"}}))
+                    peer = json.loads(owner.recv(5))["p"]["result"]
+                    use_link(link + "&token=" + peer, page=False, stop=child)
+                    owner.send(json.dumps({"c": "core", "p": {"id": "y", "method": "panel.devices"}}))
+                    assert json.loads(owner.recv(5))["p"]["result"] == []
+                    with socket.socket() as probe:
+                        probe.settimeout(2)
+                        assert probe.connect_ex((ip, 8818)) != 0
             with socket.create_connection((local.hostname, local.port), timeout=3):
                 pass
             child.stdin.close()

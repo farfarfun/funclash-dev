@@ -43,8 +43,8 @@ SUPPLEMENTS = ("windows-x64", "macos-arm64")
 
 def build(platform, verify=False, retry=None):
     branch = "feature/next" if verify else "master"
-    rust = verify and platform in ("rust", "soak", "harmony-core")
-    if verify and platform not in ("rust", "soak", "harmony-core", "all", "checks", "android-arm", "android-arm64", "android-x64",
+    rust = verify and platform in ("rust", "soak", "version-locks", "harmony-core")
+    if verify and platform not in ("rust", "soak", "version-locks", "harmony-core", "all", "checks", "android-arm", "android-arm64", "android-x64",
                                     "linux-x64", "linux-arm64", "windows-x64", "macos-arm64", "macos-x64"):
         raise SystemExit("Only validation targets are allowed")
     repo = "farfarfun/funclash-dev" if rust else "farfarfun/funclash-client"
@@ -81,6 +81,8 @@ def build(platform, verify=False, retry=None):
     try:
         workflow = "build.yaml" if rust else "native-build.yaml"
         fields = ["-f", "rust=true"] if rust else ["-f", f"workspace={head}", "-f", f"platform={platform}"]
+        if rust and platform == "version-locks":
+            fields.extend(["-f", "version_locks=true"])
         if rust and platform == "soak":
             fields.extend(["-f", "soak=true"])
         if platform == "harmony-core":

@@ -10,6 +10,10 @@ on:
         description: Cross-compile the local Rust service for HarmonyOS ARM64
         type: boolean
         default: false
+      version_locks:
+        description: Generate Cargo lock patches for the next patch version
+        type: boolean
+        default: false
       soak:
         description: Run ten minutes of live connection churn with the Rust host tests
         type: boolean
@@ -59,6 +63,42 @@ jobs:
           mkdir -p apps/funroute
           curl --silent --fail --proto '=https' --retry 2 "$ARCHIVE" | tar -xz --strip-components=1 -C apps/funroute 2>/dev/null
           test -s apps/funroute/Cargo.toml
+      - name: Generate version-only lock patches without publishing engine files
+        if: inputs.version_locks
+        run: |
+          python3 - <<'PYTHON'
+          import difflib, pathlib, subprocess, tomllib
+          root = pathlib.Path('.')
+          old = tomllib.loads((root / 'Cargo.toml').read_text())['workspace']['package']['version']
+          major, minor, patch = old.split('.')
+          new = f'{major}.{minor}.{int(patch)+1}'
+          for workspace in [root, root / 'apps/funroute']:
+              path = workspace / 'Cargo.toml'
+              contents = path.read_text()
+              assert contents.count(f'version = "{old}"') == 1
+              path.write_text(contents.replace(f'version = "{old}"', f'version = "{new}"'))
+          out = root / 'version-patches'
+          out.mkdir()
+          for name, folder in [('engine','apps/funroute'), ('workspace','.'), ('client','apps/funclash-client/core')]:
+              lock = root / folder / 'Cargo.lock'
+              before = lock.read_text().splitlines(True)
+              subprocess.run(['cargo','metadata','--format-version=1'], cwd=lock.parent,
+                             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              after = lock.read_text().splitlines(True)
+              assert before != after and len(before) == len(after)
+              for left, right in zip(before, after):
+                  assert left == right or (left.strip() == f'version = "{old}"' and right.strip() == f'version = "{new}"')
+              path = 'core/Cargo.lock' if name == 'client' else 'Cargo.lock'
+              diff = difflib.unified_diff(before, after, 'a/'+path, 'b/'+path, n=0)
+              (out / (name+'.patch')).write_text(''.join(diff))
+          PYTHON
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.version_locks
+        with:
+          name: version-patches
+          path: version-patches/*.patch
+          if-no-files-found: error
+          retention-days: 1
       - name: Compile HarmonyOS service
         if: inputs.harmony
         run: bash tools/harmony-core.sh
@@ -70,7 +110,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Review public Rust dependency licenses across locked targets
-        if: ${{ !inputs.harmony }}
+        if: ${{ !inputs.harmony && !inputs.version_locks }}
         working-directory: apps/funclash-client
         run: |
           set -euo pipefail
@@ -85,13 +125,13 @@ jobs:
           jq -rs 'unique_by(.id)[] | select(.license == "license-file") | ["License file", .name, .version] | @tsv' "$report"
           jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
       - name: Test profile transforms, scripts and log summaries
-        if: ${{ !inputs.harmony }}
+        if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: cargo test --locked -p funclash-profile --features script
       - name: Test shared routing and probes
-        if: ${{ !inputs.harmony }}
+        if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: cargo test --locked -p funclash-common -- --show-output
       - name: Test service and host
-        if: ${{ !inputs.harmony }}
+        if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: |
           check_host() {
             if ! cargo test --locked "$@" >"$RUNNER_TEMP/host.log" 2>&1; then
@@ -107,7 +147,7 @@ jobs:
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi
       - name: Exercise protocol v2, desktop sharing, revocation and backup recovery
-        if: ${{ !inputs.harmony }}
+        if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: |
           set -euo pipefail
           if ! cargo build --locked -p funclash-cli >"$RUNNER_TEMP/cli.log" 2>&1; then

@@ -103,7 +103,7 @@ jobs:
           check_host -p funclash-service -p funclash-api -p funclash-native
           check_host --manifest-path apps/funclash-client/core/Cargo.toml
           if [[ "${{ inputs.soak }}" == true ]]; then
-            check_host -p funclash-service live_snapshot_soak -- --ignored --show-output
+            check_host -p funclash-common live_snapshot_soak -- --ignored --show-output
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi
       - name: Exercise protocol v2, desktop sharing, revocation and backup recovery

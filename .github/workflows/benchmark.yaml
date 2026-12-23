@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Flutter panel run ID to compare with v3.0.16
+        description: Flutter panel run ID to compare with v3.0.19
         required: true
 permissions:
   contents: read
@@ -17,12 +17,19 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install playwright aiohttp
-      - name: Rebuild v3.0.16 from its pinned client
+      - name: Rebuild v3.0.19 from its pinned client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: farfarfun/funclash-client
-          ref: 8262a3a8afbca56efd3b6381872ce48f104c6eb3
+          ref: 03375487ee291f13ee2d5ee6e1e9b37227977494
           path: baseline-source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: farfarfun/funclash-api
+          ref: 61bd58a07a9305eb5b66c765e7ee108011b590af
+          path: baseline-api
+          sparse-checkout: profile
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
@@ -34,6 +41,7 @@ jobs:
           dart run intl_utils:generate
           dart run build_runner build
           flutter build web --release --no-web-resources-cdn
+          bash ../../baseline-api/profile/web/build.sh build/web
           mv build/web ../../baseline
       - name: Download tested candidate
         env:
@@ -59,7 +67,7 @@ jobs:
           for id in baseline candidate; do
             (cd "$id" && python3 -u ../test/ui_review.py && python3 -u ../test/panel_actions.py)
           done
-          echo '| Nodes | Metric | v3.0.16 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Nodes | Metric | v3.0.19 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
           echo '|---:|---|---:|---:|' >> "$GITHUB_STEP_SUMMARY"
           for count in 5000 10000 20000; do
             for round in 1 2 3; do

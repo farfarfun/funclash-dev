@@ -1732,7 +1732,7 @@ name = "funclash-common"
 version = "3.0.18"
 dependencies = [
  "anyhow",
- "serde-saphyr",
+ "funclash-profile",
  "serde_json",
  "sha2 0.10.9",
  "time",
@@ -1767,6 +1767,8 @@ dependencies = [
  "base64 0.22.1",
  "md-5 0.10.6",
  "rquickjs",
+ "serde",
+ "serde-saphyr",
  "serde_json",
 ]
 

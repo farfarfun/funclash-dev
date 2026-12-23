@@ -15,7 +15,7 @@
 ## 分发前的许可核对
 
 - MIT 授权适用于有权按该协议授权的代码。保留上游版权声明，逐项确认已有代码的再许可权限和分发条件。
-- [原生宿主清单](../apps/funclash-client/core/Cargo.toml)直接依赖私有 FunRoute 及其 quinn-proto。交付前需要专业复核链接关系、对应源码范围、构建脚本和获取方式。公开提交指针本身不能证明已满足源码义务。
+- [原生宿主清单](../apps/funclash-client/core/Cargo.toml)通过 [funclash-api/native](../apps/funclash-api/native/Cargo.toml) 依赖私有 FunRoute，并通过 Cargo 补丁固定 quinn-proto。交付前需要专业复核链接关系、对应源码范围、构建脚本和获取方式。公开提交指针本身不能证明已满足源码义务。
 - 按实际产物复核第三方依赖、资源和许可清单，保留审核记录。测试签名仅用于验证流程，不能证明生产签名受信任。
 
 ## 产品构建与发布

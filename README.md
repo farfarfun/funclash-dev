@@ -1,8 +1,8 @@
 # FunClash 联合开发工作区
 
-开发主线以 v3.0.2 为源码基线。原生客户端、平台工程、核心宿主和多设备模块都在 [funclash-client](apps/funclash-client) 中维护。构建只读取当前工作区固定的源码和依赖。
+开发主线以 v3.0.2 为源码基线。[funclash-client](apps/funclash-client) 维护界面、多设备控制端与平台入口，[funclash-api](apps/funclash-api) 维护 Rust 业务逻辑和宿主会话。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.17.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.19.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 
@@ -15,6 +15,10 @@ flowchart TB
   Harmony["HarmonyOS · ArkUI 首页与设置"] -->|ArkWeb 加载内置资源| Panel
   Panel -->|认证会话| Host["原生面板服务 · PanelHost"]
   Host -->|允许的命令| UI
+  UI -->|Flutter Rust Bridge| Profile["api/profile · 配置、订阅与运行决策"]
+  UI -->|Flutter Rust Bridge| Store["api/storage · SQLite、备份与 WebDAV"]
+  Panel -->|Web 版通过 Worker 加载 Wasm| Profile
+  Store -.-> Profile
   UI -->|桌面 RPC| Desktop["FunClashCore 子进程"]
   UI -->|Android 平台通道| VPN["ServiceState / VPN 服务"]
   Desktop --> Core["原生 Rust 会话 · api/native"]
@@ -33,19 +37,21 @@ flowchart TB
   Service -.-> Common
 ```
 
-图中两条主机路径可独立部署。实线表示调用，虚线表示代码复用。每台主机管理自己的引擎实例和配置。
+原生应用与独立服务可以分别部署。实线表示调用，虚线表示代码复用。每台主机管理自己的引擎实例和配置。鸿蒙系统授权由 ArkUI 发起，内置 Web 面板与浏览器面板复用同一套 Worker 和 Wasm。
 
 | 仓库 | 职责与主要入口 |
 | --- | --- |
 | [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
-| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 负责 Flutter 桥接和编辑器等本地能力。 |
-| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`profile/` 管理订阅转换、规则合并、导入、脚本和日志摘要，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
+| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 负责 Flutter 与 Rust 之间的桥接、文本编辑和系统集成。 |
+| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`profile/` 管理配置转换、规则合并、订阅更新、节点选择、诊断与启停决策，`storage/` 管理本地 SQLite 事务、旧库升级、归档恢复与 WebDAV，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
 | [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
 | [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
 | [funclash](apps/funclash) | 维护产品清单、平台组装和签名工作流，发布正式下载与校验文件。 |
 
 ### 运行时分工
 
+- **共享决策**　两端经 [profile::process_request](apps/funclash-api/profile/src/lib.rs) 调用可移植的规则。原生应用与其内嵌控制端调用本地 Rust 库，独立 Web 和鸿蒙面板通过 Worker 调用 Wasm。脚本执行和文件写入交给宿主。界面负责输入、显示、本地化、进度和取消操作。
+- **数据归属**　原生配置通过 [storage](apps/funclash-api/storage) 读写本机数据库。独立服务通过 [service](apps/funclash-api/service) 管理自己的加密存储。控制端按设备隔离会话，只缓存界面所需的快照和偏好。权限、订阅提交、选择生效与冲突校验由目标主机决定。
 - **桌面**　Flutter 通过 `lib/core/desktop/` 管理核心子进程，并用 RPC 下发配置和查询状态。系统代理和提权操作由平台适配层处理。
 - **Android**　Flutter 提交启动或停止请求，原生 `ServiceState` 按最新意图协调 VPN 服务。服务经 JNI 调用 Rust 核心。
 - **HarmonyOS**　[独立 HAP 工程](apps/funclash-client/harmony/README.md)与 `controller/` 共用客户端提交。连接后加载本地 Flutter Web 面板，经同源 WSS 管理远程主机。[本机 VPN 版](docs/harmony-local.md)还支持授权系统 VPN，让其他应用按本机规则转发。该路径需在鸿蒙真机上验证。[HAP 工作流](https://github.com/farfarfun/funclash-client/actions/workflows/harmony.yaml) 独立构建未签名包。产品仓库签署 HAP 和 APP，核对证书链与 AppGallery 发布 Profile 后，随首批附件提供签名 HAP 直链和校验摘要。首批正式附件发布后，签名 APP 自动上传到华为 AppGallery Connect 草稿。手机安装仍需华为分发渠道。
@@ -76,7 +82,7 @@ flowchart TB
 | v3.0.16 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
 | v3.0.17 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
 | v3.0.18 | [#16 鸿蒙本机 VPN、网络设置、运行状态与 Rust 业务逻辑迁移](https://github.com/farfarfun/funclash-dev/issues/16) |
-| v3.0.19 开发中 | [#17 全部可共享业务逻辑迁入 funclash-api](https://github.com/farfarfun/funclash-dev/issues/17) |
+| v3.0.19 | [#17 全部可共享业务逻辑迁入 funclash-api](https://github.com/farfarfun/funclash-dev/issues/17) |
 
 ## 开发分支验收
 

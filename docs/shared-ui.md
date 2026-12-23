@@ -6,14 +6,21 @@
 | --- | --- | --- |
 | controller/lib/widgets/emoji_text.dart | 各自 lib/widgets/text.dart 导出 EmojiText | controller/test/emoji_text_test.dart 检查普通文字、表情字体和字号 |
 | controller/lib/common/search.dart | 原生 lib/common/search.dart 转导出，控制端直接使用 | test/common/search_test.dart 覆盖分词、跨字段匹配和缓存 |
-| controller/lib/widgets/connection_summary.dart | 两端首页共用连接摘要及订阅提醒优先级 | connection_summary_test.dart |
+| controller/lib/widgets/connection_summary.dart | 两端首页共用连接摘要和订阅提醒展示 | connection_summary_test.dart |
 | controller/lib/common/node_favorites.dart | 设备和配置分区的收藏与过滤 | node_favorites_test.dart |
 | controller/lib/common/proxy_snapshot.dart | 会话内增量合并，断开时清空 | proxy_snapshot_test.dart |
-| controller/lib/common/task_pool.dart、probe_batch.dart、refresh_subscriptions.dart | 并发上限、批量测速和订阅重试 | 两端任务队列、会话和配置更新测试 |
+| controller/lib/common/task_pool.dart、probe_batch.dart、refresh_subscriptions.dart | 界面进度、测速请求合并和用户点击重试 | 两端任务队列、会话和配置更新测试 |
 
 代理列表的缓存由各自数据提供者管理。导航、返回键、远程会话和本机核心生命周期由各自宿主负责。
 
-## v3.0.17 共用实现
+## v3.0.19 的业务边界
+
+- 原生端的 `lib/common/rust_runtime_native.dart` 注册 Rust 调用入口。独立控制端的 `controller/lib/common/api_worker_web.dart` 将调用发送到 Web Worker。浏览器和鸿蒙内置面板加载同一份由 [funclash-api/profile](../apps/funclash-api/profile) 编译的 Wasm。
+- 配置与 YAML 处理、启动恢复、节点排序、测速选择、订阅提醒和正式版本检查由 Rust 处理。Flutter 负责本地化、表单和列表显示。批量订阅更新的重试弹窗由用户确认，面板按协议将同一轮测速请求合并发送。
+- 原生业务数据的事务、迁移、备份恢复与 WebDAV 由 [funclash-api/storage](../apps/funclash-api/storage) 管理。控制端向目标主机发送变更请求。`test/lint/platform_layering_test.dart` 扫描两端生产 Dart 代码中的数据库与 YAML 库依赖。
+- 原生端保留桌面进程管理，Android 保留 ServiceState，鸿蒙保留系统 VPN 扩展。调用权限、会话隔离和配置生效判断在 Rust 中验证。
+
+## v3.0.17 共用实现（历史）
 
 v3.0.16 的 358 个控制端 Dart 文件中，有 340 个在原生端存在同路径文件。排除生成文件并统一两个包的导入前缀后，255 个内容相同。相同的代码可能引用不同的宿主模型和状态，因此逐个检查依赖后再复用。
 

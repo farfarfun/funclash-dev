@@ -100,10 +100,10 @@ def free_port():
 
 
 @contextmanager
-def service(data):
+def service(data, binary=sys.argv[1]):
     env = dict(os.environ, FUNCLASH_DATA=str(data), FUNCLASH_LISTEN=host,
                FUNCLASH_PANEL_ORIGINS="https://panel.example", FUNCLASH_PROXY_PORT=str(proxy))
-    process = subprocess.Popen([sys.argv[1], "api"], env=env)
+    process = subprocess.Popen([binary, "api"], env=env)
     try:
         for attempt in range(100):
             assert process.poll() is None
@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
     (data / "profiles.json").write_text(json.dumps({
         "profiles": [], "mode": "direct", "active": None, "running": False, "webdav": None
     }))
-    with service(data) as (ws, state):
+    with service(data, sys.argv[-1]) as (ws, state):
         assert state["profiles"] == [] and state["mode"] == "direct"
         with connect(bridge, origin=origin) as legacy:
             legacy.send(json.dumps({"hello": {"protocol": 1, "token": "unused"}}))
@@ -292,6 +292,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
             assert all(isinstance(stats[kind][field], int) for field in ("up", "down"))
     with service(data) as (ws, restored):
         assert call("panel.devices") == devices[1:]
+        with connect(bridge, origin=origin) as paired:
+            paired.send(json.dumps({"hello": {"protocol": 2, "token": two}}))
+            assert not json.loads(paired.recv(5))["welcome"]["config"]["owner"]
         assert restored["profiles"][0]["settings"] == settings
         assert restored["active"] == profile and restored["startedAt"]
         assert call("getProxies")["proxies"]["Proxy"]["now"] == "second"

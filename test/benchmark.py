@@ -119,6 +119,8 @@ with sync_playwright() as playwright:
               'traffic_frames', len(traffic), 'payload_bytes', sum(traffic), 'watch', watches)
         if state == 'hidden':
             results['Hidden JS heap (MiB)'] = round(end['JSHeapUsedSize'] / 2**20, 1)
+            cdp.send('HeapProfiler.collectGarbage')
+            results['Hidden JS heap after GC (MiB)'] = round(metrics()['JSHeapUsedSize'] / 2**20, 1)
         return len(traffic)
 
     def start_sampling():

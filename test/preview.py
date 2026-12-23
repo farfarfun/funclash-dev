@@ -101,6 +101,7 @@ if __name__ == "__main__":
                     page.wait_for_timeout(500)
                 page.screenshot(path=output/f"{width}-{name}.png")
                 if name == "proxies":
+                    assert any(worker.url.endswith("/groups.js") for worker in page.workers)
                     probed = {node for call in requests if call.get("method") == "panel.delays"
                               for node in call["arguments"]["nodes"]}
                     assert len(probed) == 30, len(probed)

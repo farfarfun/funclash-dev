@@ -22,6 +22,7 @@ on:
     branches: [master, 'feature/**']
     paths:
       - 'apps/funclash-client'
+      - 'apps/funclash-api'
       - 'apps/funclash'
       - '.github/workflows/build.yaml'
       - 'test/preview.py'
@@ -130,7 +131,7 @@ jobs:
       - name: Check out the public client and release catalog
         working-directory: .
         run: |
-          git submodule update --init apps/funclash-client apps/funclash
+          git submodule update --init apps/funclash-client apps/funclash-api apps/funclash
           python3 apps/funclash/test_publish.py
           python3 apps/funclash/test_agc_upload.py
           (cd apps/funclash && bash test_notarize.sh)
@@ -154,6 +155,7 @@ jobs:
       - run: flutter test
       - run: |
           flutter build web --release --no-web-resources-cdn
+          bash ../../funclash-api/profile/web/build.sh build/web
           find build/web -type f \( -name "*.map" -o -name "*.symbols" \) -delete
           cat NOTICE LICENSE > build/web/LICENSE
           (cd build/web && zip -qr ../../panel.zip .)

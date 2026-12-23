@@ -164,6 +164,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
     }))
     with service(data) as (ws, state):
         assert state["profiles"] == [] and state["mode"] == "direct"
+        with connect(bridge, origin=origin) as legacy:
+            legacy.send(json.dumps({"hello": {"protocol": 1, "token": "unused"}}))
+            assert json.loads(legacy.recv(5))["reject"]["reason"] == "protocolMismatch"
         assert not (data / "profiles.json").exists()
         assert (data / "profiles.enc").stat().st_mode & 0o077 == 0
         one = call("panel.pair", "phone")
@@ -177,7 +180,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
                 peer.send(json.dumps({"hello": {"protocol": 2, "token": secret}}))
                 assert not json.loads(peer.recv(5))["welcome"]["config"]["owner"]
                 peer.send(json.dumps({"c": "core", "p": {"id": "d", "method": "panel.devices"}}))
-                assert "error" in receive(peer, "id")
+                denied = receive(peer, "id")
+                assert denied["id"] == "d" and denied["result"] is None
+                assert denied["error"]["code"] == "permission_denied"
             call("panel.revoke", devices[0]["id"])
             try:
                 first.recv(5)
@@ -192,6 +197,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.setMode", "rule")
         receive(ws, "service")
         assert call("getProxies") == {"proxies": {}, "all": []}
+        empty = call("getProxies", {"compact": True})
+        assert call("getProxies", {"compact": True, "revision": empty["revision"],
+                                   "selectionRevision": empty["selectionRevision"]})["unchanged"]
         call("panel.setRunning", True, failure=True)
         assert state["webDav"] == {"configured": False}
         call("panel.setWebDav", {**dav, "password": "wrong"}, failure=True)
@@ -211,6 +219,9 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
             other.send(json.dumps({"hello": {"protocol": 2, "token": "bad"}}))
             assert json.loads(other.recv(5))["reject"]["reason"] == "badToken"
         call("shutdown", failure=True)
+        ws.send(json.dumps({"c": "core", "p": {"id": "blocked", "method": "secret-injected"}}))
+        reply = receive(ws, "id")
+        assert reply["error"]["code"] == "not_implemented" and "secret-injected" not in str(reply)
         url = f"http://127.0.0.1:{server.server_port}/sub"
         call("panel.importSubscription", {"url": url, "label": "sample"})
         state = receive(ws, "service")["service"]
@@ -268,6 +279,12 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         ws.send(json.dumps({"c": "core", "p": {"watchTraffic": True}}))
         stats = receive(ws, "traffic")["traffic"]
         assert all(isinstance(stats[k], int) for k in ("live","requests","dns"))
+        ws.send(json.dumps({"c": "core", "p": {"watchTraffic": False}}))
+        for flag in [False, True]:
+            snapshot = call("getTrafficSnapshot", flag)
+            assert snapshot["total"] == call("getTotalTraffic", flag)
+            assert call("getTotalTraffic", {"history": flag})
+        call("getTotalTraffic", {"history": "invalid"}, failure=True)
         for view in ("live", "requests", "dns"):
             assert isinstance(call("panel.activity", view), list)
         call("panel.activity", "unknown", failure=True)

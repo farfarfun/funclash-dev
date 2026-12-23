@@ -105,6 +105,17 @@ jobs:
             check_host -p funclash-service live_snapshot_soak -- --ignored --show-output
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi
+      - name: Exercise protocol v2, desktop sharing, revocation and backup recovery
+        if: ${{ !inputs.harmony }}
+        run: |
+          set -euo pipefail
+          if ! cargo build --locked -p funclash-cli >"$RUNNER_TEMP/cli.log" 2>&1; then
+            grep -Eo '^error\[E[0-9]+\]|^error: (failed to|could not compile|linking with)' "$RUNNER_TEMP/cli.log" || true
+            exit 1
+          fi
+          python3 -m pip install 'websockets==15.0.1' 'cryptography>=44'
+          python3 test/service.py target/debug/funclash-cli
+          python3 test/managed.py target/debug/funclash-cli
   client:
     if: ${{ !inputs.harmony_run && (!inputs.rust || inputs.harmony) }}
     runs-on: ubuntu-latest

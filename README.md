@@ -38,8 +38,8 @@ flowchart TB
 | 仓库 | 职责与主要入口 |
 | --- | --- |
 | [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
-| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 提供配置、脚本和编辑器等本地能力。 |
-| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
+| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 负责 Flutter 桥接和编辑器等本地能力。 |
+| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`profile/` 管理订阅转换、规则合并、导入、脚本和日志摘要，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
 | [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
 | [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
 | [funclash](apps/funclash) | 维护产品清单、平台组装和签名工作流，发布正式下载与校验文件。 |

@@ -83,6 +83,9 @@ jobs:
           jq -rs 'unique_by(.id) | group_by(.license)[] | [length, .[0].license] | @tsv' "$report"
           jq -rs 'unique_by(.id)[] | select(.license == "license-file") | ["License file", .name, .version] | @tsv' "$report"
           jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
+      - name: Test profile transforms, scripts and log summaries
+        if: ${{ !inputs.harmony }}
+        run: cargo test --locked -p funclash-profile --features script
       - name: Test shared routing and probes
         if: ${{ !inputs.harmony }}
         run: cargo test --locked -p funclash-common -- --show-output

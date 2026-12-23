@@ -152,10 +152,10 @@ jobs:
           if-no-files-found: error
       - run: dart run intl_utils:generate && dart run build_runner build
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test
       - run: |
           flutter build web --release --no-web-resources-cdn
           bash ../../funclash-api/profile/web/build.sh build/web
+          flutter test
           find build/web -type f \( -name "*.map" -o -name "*.symbols" \) -delete
           cat NOTICE LICENSE > build/web/LICENSE
           (cd build/web && zip -qr ../../panel.zip .)

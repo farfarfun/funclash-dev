@@ -108,7 +108,7 @@ def build(platform, verify=False, retry=None):
         subprocess.run(["git", "merge-base", "--is-ancestor", workspace, head], check=True)
         subprocess.run(["git", "diff", "--quiet", workspace, head, "--", "apps", "Cargo.toml",
                         "Cargo.lock", "tools/check_bundle.py", "tools/harmony-core.sh"], check=True)
-    with ExitStack() as grants:
+    with ExitStack() as grants, ExitStack() as queued:
         mac_only = platform.startswith(("macos-", "release-macos-"))
         renew_mac = None
         if platform != "checks":
@@ -116,7 +116,7 @@ def build(platform, verify=False, retry=None):
             if mac_only or platform == "all" or (platform == "release" and not retry):
                 renew_mac = grants.enter_context(engine_grant(repo, engine, mac=True))
             if not mac_only:
-                grants.enter_context(engine_grant(repo, engine))
+                queued.enter_context(engine_grant(repo, engine))
         workflow = "build.yaml" if rust else "native-build.yaml"
         fields = ["-f", "rust=true"] if rust else ["-f", f"workspace={head}", "-f", f"platform={platform}"]
         if rust and platform == "version-locks":
@@ -144,6 +144,8 @@ def build(platform, verify=False, retry=None):
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
             if renew_mac:
+                # Repository secrets are captured when the run is queued.
+                queued.close()
                 await_mac(mac_run if platform == "release" else run,
                           previous["run_attempt"] + 1 if retry else 1, renew_mac)
             for _ in range(60):

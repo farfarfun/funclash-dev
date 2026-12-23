@@ -37,12 +37,14 @@ python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM
 
 4. 调度器等待首批检查和 Android、Linux、鸿蒙本机 VPN 版构建成功，调用 Android 签名、16 KB 对齐及 ARM64 新旧包签名、应用 ID、架构和版本号递增检查。工作区按目标清单和固定版本验证文件。产品仓库创建正式 Latest，下载表为未提供的目标显示构建中。旧客户端可能提前提示更新。
 5. 其余任务按完成情况进入单独校验与签名。补包必须匹配已发布的提交清单、许可和同名文件摘要，只追加缺失的安装包。每次补包更新 SHA256SUMS 与下载表。GitHub 更新多个附件和说明时存在短暂的不一致窗口。若中途失败，使用同一命令仅指定待补目标及原运行编号，不再传入 `--base`。已上传的同名包若摘要不同会拒绝覆盖。
-6. 构建任务未获得运行器或无法拉取引擎时，调度器最多尝试三次。未分配运行器的等待时间全部计入排队。补包重试入队后继续检查其他平台，逐批校验并发布。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-arm64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
+6. 仅因未获得运行器而失败时，调度器最多尝试八次。引擎获取失败最多尝试三次。未分配运行器的等待时间全部计入排队。Windows 和 macOS 独立等待补包重试，逐批校验并发布。编译或签名校验失败需检查对应任务。手动重试使用 `python3 tools/assemble.py retry 运行编号 --platform release-macos-arm64` 等原始目标名。完成后运行 `python3 tools/downloads.py` 核对全部正式下载和摘要。
 7. 如调度器被强制中止，检查并清理残留的临时授权。组装仓库使用 `FUNCLASH_ANDROID_URL`、`FUNCLASH_RELEASE_URL`，工作区使用 `FUNCLASH_UPGRADE_URL`、`FUNCLASH_DESKTOP_URL`、`FUNCLASH_SIGNED_URL`。保留长期签名材料。
 
 ## 私有边界
 
-原生界面检查无需访问 FunRoute。打包时，调度脚本在本机向 GitHub 请求工作区固定提交的短期只读归档链接，通过 `FUNROUTE_SOURCE_URL` 传入任务，调度后删除该临时密钥。排队导致链接过期时重新调度。只有两个公开仓库的 master 提交与审核版本一致时才会拉取源码。请串行调度需要临时链接的任务。
+原生界面检查无需访问 FunRoute。打包时，调度脚本在本机向 GitHub 请求工作区固定提交的短期只读归档链接，通过 `FUNROUTE_SOURCE_URL` 传入任务，调度后删除该临时密钥。发布核对两个公开仓库的 master 提交，开发验证核对 feature/next。请串行调度需要临时链接的任务。
+
+客户端仓库的 macOS 任务使用 GitHub Environment `engine-macos`，部署分支仅允许 `master` 和 `feature/next`。环境无需等待计时器。调度器每两分钟更新同一引擎提交的临时授权 `FUNROUTE_MAC_URL`，最多等候 30 分钟。GitHub 在任务启动时读取环境密钥。调度器退出时删除授权，如果被强制中止，需检查并删除环境中残留的同名密钥。其他任务继续使用仓库临时密钥。
 
 公开任务的临时运行器能读取私有源码。只运行已审核的工作流及依赖，不上传源码、编译缓存或原始编译日志。Actions 日志和上传的二进制产物可公开查看。文件名检查无法排除全部敏感内容，二进制也可以被逆向分析。
 

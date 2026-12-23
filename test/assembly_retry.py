@@ -3,6 +3,7 @@
 import json
 import runpy
 import sys
+from threading import Event
 from unittest.mock import patch
 
 
@@ -52,7 +53,7 @@ def check(conclusion, platform="release", status="in_progress"):
 
 check("success")
 check("failure")
-check("failure", "release-macos-arm64", "queued")
+check("failure", "release-windows-x64", "queued")
 
 sys.path.insert(0, "tools")
 from deliver import elapsed, report, retryable, wait
@@ -165,14 +166,14 @@ with patch("builtins.print") as log:
     log.assert_called_with("collect", "reused from previous attempt")
 
 
-def check_limit(attempts, expected, failed):
+def check_limit(attempts, expected, failed, problem=expired):
     responses = []
     for attempt in range(1, attempts + 1):
         success = attempt == attempts and not failed
         responses.extend([
             {"status": "completed", "conclusion": "success" if success else "failure",
              "run_attempt": attempt, "html_url": "fixture", "updated_at": end},
-            {"jobs": [] if success else [expired]},
+            {"jobs": [] if success else [problem]},
         ])
     with (patch("deliver.api", side_effect=responses), patch("subprocess.run") as command, patch("time.sleep")):
         try:
@@ -188,6 +189,7 @@ def check_limit(attempts, expected, failed):
 
 check_limit(2, 1, False)
 check_limit(3, 2, True)
+check_limit(8, 7, True, queue)
 
 
 def check_independent_batches():
@@ -195,32 +197,36 @@ def check_independent_batches():
     failed = {"status": "completed", "conclusion": "failure", "run_attempt": 1,
               "html_url": "fixture", "updated_at": end}
     success = {**failed, "conclusion": "success"}
-    expected = iter([
-        ("actions/runs/1", failed), ("actions/runs/1/jobs", {"jobs": [queue]}),
-        ("actions/runs/2", success), ("actions/runs/2/jobs", {"jobs": []}),
-        ("actions/runs/1", failed),
-        ("actions/runs/1", {"status": "queued"}),
-        ("actions/runs/1", {**success, "run_attempt": 2}), ("actions/runs/1/jobs", {"jobs": []}),
-    ])
+    windows_ready = Event()
+    mac = iter([failed, {"jobs": [queue]}, failed, {"status": "queued"},
+                {**success, "run_attempt": 2}, {"jobs": []}])
 
     def api(repo, path):
         if path.startswith("commits/"):
             return {"sha": "fixture"}
         if path == "releases/latest":
             return {"tag_name": "v" + version}
-        wanted, response = next(expected)
-        assert path == wanted, (path, wanted)
-        return response
+        if path == "actions/runs/1":
+            return success
+        if path == "actions/runs/1/jobs":
+            return {"jobs": []}
+        assert path.startswith("actions/runs/2")
+        return next(mac)
+
+    def run(command, **kwargs):
+        if command[1] == "tools/assemble.py":
+            assert windows_ready.wait(5), "macOS blocked publication of Windows"
 
     import tomllib
     with open("Cargo.toml", "rb") as manifest:
         version = tomllib.load(manifest)["workspace"]["package"]["version"]
     with (patch("sys.argv", ["deliver.py", "--windows-x64", "1", "--macos-arm64", "2"]),
           patch("deliver.api", api), patch("deliver.output", return_value="fixture"),
-          patch("deliver.publish") as publish, patch("subprocess.run") as command, patch("time.sleep")):
+          patch("deliver.publish", side_effect=lambda *_: windows_ready.set()) as publish,
+          patch("subprocess.run", side_effect=run) as command, patch("time.sleep")):
         main()
         assert [call.args for call in publish.call_args_list] == [
-            (2, "--platform", "macos-arm64"), (1, "--platform", "windows-x64"),
+            (1, "--platform", "windows-x64"), (2, "--platform", "macos-arm64"),
         ]
         assert [call.args[0][1] for call in command.call_args_list] == ["tools/assemble.py", "tools/downloads.py"]
 

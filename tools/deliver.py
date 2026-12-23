@@ -1,6 +1,7 @@
 """Coordinate tagged native releases with gh. Only Actions handles binaries."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 import subprocess
@@ -72,7 +73,10 @@ def advance(repo, run, platform, attempt):
     if info["conclusion"] == "success":
         return None
     attempt = info["run_attempt"]
-    if attempt >= 3 or info["conclusion"] != "failure" or not retryable(jobs):
+    limit = 8 if any(unassigned(job) for job in jobs) and not any(
+        job["conclusion"] == "failure" for job in jobs
+    ) else 3
+    if attempt >= limit or info["conclusion"] != "failure" or not retryable(jobs):
         raise RuntimeError(f"Review failed run {run}")
     if platform:
         subprocess.run(["python3", "tools/assemble.py", "retry", str(run), "--platform", platform], check=True)
@@ -156,25 +160,20 @@ def main():
     elif latest != tag:
         raise SystemExit("Publish the base batch first")
     pending = {name: getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS}
-    pending = {name: (run, 0) for name, run in pending.items() if run}
     errors = []
-    deadline = time.monotonic() + 4 * 3600
-    while pending:
-        if time.monotonic() > deadline:
-            raise TimeoutError(list(pending))
-        for name, (run, attempt) in list(pending.items()):
+    with ThreadPoolExecutor(max_workers=len(SUPPLEMENTS)) as pool:
+        waiting = {
+            pool.submit(wait, CLIENT, run, "release-" + name): (name, run)
+            for name, run in pending.items() if run
+        }
+        for task in as_completed(waiting):
+            name, run = waiting[task]
             try:
-                attempt = advance(CLIENT, run, "release-" + name, attempt)
-                if attempt is not None:
-                    pending[name] = (run, attempt)
-                    continue
+                task.result()
                 publish(run, "--platform", name)
             except (RuntimeError, subprocess.CalledProcessError, TimeoutError) as error:
                 print(name, error, flush=True)
                 errors.append(name)
-            del pending[name]
-        if pending:
-            time.sleep(20)
     if errors:
         raise SystemExit(f"Retry failed batches: {errors}")
     if all(getattr(args, name.replace("-", "_")) for name in SUPPLEMENTS):

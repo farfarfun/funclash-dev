@@ -17,7 +17,7 @@ flowchart TB
   Host -->|允许的命令| UI
   UI -->|桌面 RPC| Desktop["FunClashCore 子进程"]
   UI -->|Android 平台通道| VPN["ServiceState / VPN 服务"]
-  Desktop --> Core["原生 Rust 宿主 · client/core"]
+  Desktop --> Core["原生 Rust 会话 · api/native"]
   VPN -->|JNI| Core
   Panel -->|WebSocket /bridge| API["独立服务 · CLI + API"]
   Harmony -->|N-API| Settings["api/harmony · 参数校验、迁移和保存"]
@@ -38,8 +38,8 @@ flowchart TB
 | 仓库 | 职责与主要入口 |
 | --- | --- |
 | [funclash-dev](.) | 用 Git 子模块固定五个仓库的提交。[Cargo 工作区](Cargo.toml) 管理 API、共享模块、服务和 CLI。[Actions](.github/workflows) 负责跨仓验收和发布汇总。 |
-| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 是原生 Rust 宿主，`plugins/rust_api/` 提供配置、脚本和编辑器等本地能力。 |
-| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
+| [funclash-client](apps/funclash-client) | `lib/main.dart` 启动原生应用和原生 Web 面板。`controller/` 提供多设备控制端。`core/` 保留 Android JNI 和桌面 IPC 入口，`plugins/rust_api/` 提供配置、脚本和编辑器等本地能力。 |
+| [funclash-api](apps/funclash-api) | `src/` 提供 HTTP 与 WebSocket 接口，`native/` 管理原生会话、配置文件、事件和网络探测，`service/` 管理远程订阅、加密存储和刷新，`common/` 共享路由摘要、连接速率与排名、订阅、地址和探测逻辑，`android/` 提供独立服务的 Android 适配。 |
 | [funclash-cli](apps/funclash-cli) | 启动独立服务，提供无界面 API、静态面板、局域网共享和受管进程入口。 |
 | [funroute](apps/funroute) | 私有 Rust 引擎，执行监听、DNS 解析、路由匹配与流量转发。 |
 | [funclash](apps/funclash) | 维护产品清单、平台组装和签名工作流，发布正式下载与校验文件。 |
@@ -76,6 +76,7 @@ flowchart TB
 | v3.0.16 | [#14 第三轮 Rust 逻辑下沉与连接、节点刷新优化](https://github.com/farfarfun/funclash-dev/issues/14) |
 | v3.0.17 | [#15 分批发布、构建提速、Rust 下沉、架构复用、界面与稳定性](https://github.com/farfarfun/funclash-dev/issues/15) |
 | v3.0.18 | [#16 鸿蒙本机 VPN、网络设置、运行状态与 Rust 业务逻辑迁移](https://github.com/farfarfun/funclash-dev/issues/16) |
+| v3.0.19 开发中 | [#17 全部可共享业务逻辑迁入 funclash-api](https://github.com/farfarfun/funclash-dev/issues/17) |
 
 ## 开发分支验收
 

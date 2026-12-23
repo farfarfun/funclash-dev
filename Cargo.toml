@@ -2,6 +2,7 @@
 members = [
     "apps/funclash-api",
     "apps/funclash-api/common",
+    "apps/funclash-api/native",
     "apps/funclash-api/service",
     "apps/funclash-api/android",
     "apps/funclash-cli",

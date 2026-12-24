@@ -79,7 +79,11 @@ def check_batches():
         "funclash-client/commits/master": {"sha": client},
         "funclash-client/actions/secrets": {"secrets": []},
         "funclash-client/environments/engine-macos/secrets": {"secrets": []},
-        "funclash-client/actions/runs/1/jobs": {"jobs": [{"status": "in_progress"}]},
+        "funclash-client/actions/runs/1/jobs": {"jobs": [
+            {"name": f"package ({target})", "status": "in_progress"}
+            for target in ("checks", "android-arm64", "linux-x64", "linux-arm64")]},
+        "funclash-client/actions/runs/2/jobs": {"jobs": [
+            {"name": "package (windows-x64)", "status": "in_progress"}]},
         "funclash-client/actions/runs/3/attempts/1/jobs": {
             "jobs": [{"name": "package (macos-arm64)", "status": "in_progress"}]},
     }

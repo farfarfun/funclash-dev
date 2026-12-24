@@ -64,6 +64,20 @@ def engine_grant(repo, engine, mac=False):
         subprocess.run(["gh", "secret", "delete", secret, "-R", repo, *scope], check=True)
 
 
+def await_checkout_jobs(runs):
+    for _ in range(24):
+        time.sleep(5)
+        for run, count in list(runs.items()):
+            jobs = api(f"funclash-client/actions/runs/{run}/jobs")["jobs"]
+            started = [job for job in jobs if job["name"].startswith("package (")
+                       and job["name"] != "package (checks)" and "macos-" not in job["name"]
+                       and job["status"] in ("in_progress", "completed")]
+            if len(started) >= count:
+                del runs[run]
+        if not runs:
+            break
+
+
 def await_mac(run, attempt, renew):
     path = f"funclash-client/actions/runs/{run}/attempts/{attempt}/jobs"
     for poll in range(120):
@@ -140,11 +154,16 @@ def build(platform, verify=False, retry=None):
                     print(target, extra, flush=True)
                     if target == "macos-arm64":
                         mac_run = int(extra.rsplit("/", 1)[-1])
+                    elif target == "windows-x64":
+                        windows_run = int(extra.rsplit("/", 1)[-1])
         print(url, flush=True)
         if platform != "checks":
             run = int(url.rsplit("/", 1)[-1])
             if renew_mac:
-                # Repository secrets are captured when the run is queued.
+                if platform == "all":
+                    await_checkout_jobs({run: 4})
+                elif platform == "release":
+                    await_checkout_jobs({run: 3, windows_run: 1})
                 queued.close()
                 await_mac(mac_run if platform == "release" else run,
                           previous["run_attempt"] + 1 if retry else 1, renew_mac)

@@ -116,6 +116,20 @@ def check_batches():
 check_batches()
 
 
+def check_checkout_queue():
+    def jobs(status):
+        return {"jobs": [{"name": "package (windows-x64)", "status": status}]}
+
+    with (patch("assemble.api", side_effect=[{"jobs": []}, jobs("queued"),
+                                             jobs("in_progress"), jobs("completed")]) as api,
+          patch("time.sleep") as sleep):
+        assemble.await_checkout_jobs({3: 1, 4: 1})
+        assert sleep.call_count == 2 and api.call_count == 4
+
+
+check_checkout_queue()
+
+
 def check_mac_queue():
     queued = {"jobs": [{"name": "package (macos-arm64)", "status": "queued"}]}
     ready = {"jobs": [{"name": "package (macos-arm64)", "status": "in_progress"}]}

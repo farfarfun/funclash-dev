@@ -132,6 +132,29 @@ jobs:
       - name: Test shared routing and probes
         if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: cargo test --locked -p funclash-common -- --show-output
+      - name: Check TUN rollback, MAC exclusions, resolver filtering and OpenVPN in isolated networks
+        if: inputs.soak
+        working-directory: apps/funroute
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          if ! command -v nft >/dev/null || ! command -v openvpn >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends nftables openvpn
+          fi
+          log="$RUNNER_TEMP/tunnel-check.log"
+          trap 'rm -f "$log"' EXIT
+          cargo test --locked --lib tun_config_checks_and_dns_destinations >"$log" 2>&1
+          grep -Eq '^test result: ok. [1-9]' "$log"
+          cargo build --locked --bin funroute >"$log" 2>&1
+          sudo unshare --net -- python3 -B tools/tun.py target/debug/funroute >"$log" 2>&1
+          grep -Fq 'automatic TUN TCP redirect and cleanup OK' "$log"
+          grep -Fq 'MAC filters and output mark OK' "$log"
+          echo 'TUN and firewall checks passed'
+          sudo unshare --net -- python3 -B tools/openvpn.py target/debug/funroute >"$log" 2>&1
+          grep -Fq 'OpenVPN dual stack, TCP, UDP, DNS OK' "$log"
+          echo 'OpenVPN interoperability checks passed'
       - name: Test service and host
         if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: |

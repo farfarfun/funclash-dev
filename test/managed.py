@@ -1,5 +1,6 @@
 """Cover desktop ownership, HTTPS sharing and optional Web assets in Linux CI."""
 
+import asyncio
 import hashlib
 import ipaddress
 import json
@@ -15,6 +16,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
+from websockets.asyncio.client import connect as connect_tls
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
@@ -32,7 +34,7 @@ def command(process, message):
     return read_line(process)
 
 
-def use_link(link, page, stop=None, revoked=False):
+async def use_link(link, page, stop=None, revoked=False):
     address = urlsplit(link)
     assert address.scheme == "https" and address.port == 8818
     parts = parse_qs(address.fragment)
@@ -45,16 +47,16 @@ def use_link(link, page, stop=None, revoked=False):
     if page:
         with urlopen(origin, context=tls, timeout=5) as response:
             assert response.read() == b"panel"
-    with connect("wss://" + address.netloc + "/bridge", origin=origin, ssl=tls, proxy=None) as ws:
-        ws.send(json.dumps({"hello": {"protocol": 2, "token": parts["token"][0]}}))
+    async with connect_tls("wss://" + address.netloc + "/bridge", origin=origin, ssl=tls, proxy=None) as ws:
+        await ws.send(json.dumps({"hello": {"protocol": 2, "token": parts["token"][0]}}))
         if revoked:
-            assert json.loads(ws.recv(5))["reject"]["reason"] == "badToken"
+            assert json.loads(await asyncio.wait_for(ws.recv(), 5))["reject"]["reason"] == "badToken"
             return
-        assert json.loads(ws.recv(5))["welcome"]["protocol"] == 2
+        assert json.loads(await asyncio.wait_for(ws.recv(), 5))["welcome"]["protocol"] == 2
         if stop:
             assert command(stop, "off") == "off"
             try:
-                ws.recv(5)
+                await asyncio.wait_for(ws.recv(), 5)
             except ConnectionClosed:
                 return
             raise AssertionError("Sharing remained connected after shutdown")
@@ -85,10 +87,10 @@ with tempfile.TemporaryDirectory() as directory:
                 for _ in range(3):
                     if peer:
                         assert command(child, ip) == link
-                        use_link(link + "&token=" + peer, page=False, revoked=True)
+                        asyncio.run(use_link(link + "&token=" + peer, page=False, revoked=True))
                     owner.send(json.dumps({"c": "core", "p": {"id": "x", "method": "panel.pair", "arguments": "phone"}}))
                     peer = json.loads(owner.recv(5))["p"]["result"]
-                    use_link(link + "&token=" + peer, page=False, stop=child)
+                    asyncio.run(use_link(link + "&token=" + peer, page=False, stop=child))
                     owner.send(json.dumps({"c": "core", "p": {"id": "y", "method": "panel.devices"}}))
                     assert json.loads(owner.recv(5))["p"]["result"] == []
                     with socket.socket() as probe:
@@ -114,6 +116,6 @@ with tempfile.TemporaryDirectory() as directory:
                 time.sleep(0.05)
             assert path.stat().st_mode & 0o077 == 0
             assert path.read_text().endswith(urlsplit(link).fragment)
-            use_link(path.read_text(), page=True)
+            asyncio.run(use_link(path.read_text(), page=True))
         finally:
             server.terminate()

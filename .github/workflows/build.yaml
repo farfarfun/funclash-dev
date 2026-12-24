@@ -126,7 +126,9 @@ jobs:
           jq -es 'length > 0 and all(.[]; .license != "missing" and .license != "")' "$report"
       - name: Test profile transforms, scripts and log summaries
         if: ${{ !inputs.harmony && !inputs.version_locks }}
-        run: cargo test --locked -p funclash-profile --features script
+        run: |
+          cargo test --locked -p funclash-profile --features script
+          cargo test --locked --manifest-path apps/funclash-api/storage/Cargo.toml
       - name: Test shared routing and probes
         if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: cargo test --locked -p funclash-common -- --show-output

@@ -147,8 +147,8 @@ jobs:
           trap 'rm -f "$log"' EXIT
           cargo test --locked --lib -- tun_config_checks_and_dns_destinations diagnostic_stages_are_isolated smart_replay automatic_choice_tracks tailnet_replay >"$log" 2>&1
           grep -Eq '^test result: ok. 6 passed' "$log"
-          cargo test --locked --lib -- udp_and_dns_preserve_endpoints reassembles_only_expected_udp >"$log" 2>&1
-          grep -Eq '^test result: ok. 2 passed' "$log"
+          cargo test --locked --lib -- tunnel_read_failure udp_and_dns_preserve_endpoints reassembles_only_expected_udp descriptor_forwards_dns_and_closes_on_cancellation descriptor_shares_unix_controller_and_survives_reload >"$log" 2>&1
+          grep -Eq '^test result: ok. 5 passed' "$log"
           for suite in remote_rules dns routing reload udp; do
             echo "Checking $suite"
             cargo test --locked --test "$suite" >"$log" 2>&1

@@ -161,17 +161,17 @@ jobs:
           python3 -m pip install 'websockets==15.0.1' 'cryptography>=44'
           python3 test/service.py target/debug/funclash-cli
           python3 test/managed.py target/debug/funclash-cli
-      - name: Read subscriptions, pairing and backups written by v3.0.20 service sources
+      - name: Read subscriptions, pairing and backups written by v3.0.21 service sources
         if: ${{ !inputs.harmony && !inputs.version_locks && !inputs.soak }}
         run: |
           set -euo pipefail
           cp target/debug/funclash-cli "$RUNNER_TEMP/candidate"
           for module in funclash-api funclash-cli; do
-            git -C "apps/$module" fetch --depth=1 origin refs/tags/v3.0.20
+            git -C "apps/$module" fetch --depth=1 origin refs/tags/v3.0.21
             git -C "apps/$module" checkout --detach FETCH_HEAD
           done
-          test "$(git -C apps/funclash-api rev-parse HEAD)" = 286fd81aa9a519e6c933b566b3417ad986f0b268
-          test "$(git -C apps/funclash-cli rev-parse HEAD)" = a777a5fe0db2af697af1f9565fea04781c6c0323
+          test "$(git -C apps/funclash-api rev-parse HEAD)" = bc79d77f17303071a1a9739dfa8bf5097c029107
+          test "$(git -C apps/funclash-cli rev-parse HEAD)" = af03cadd91e27420ae41b97131c5a871435cc64e
           cargo build --locked -p funclash-cli >"$RUNNER_TEMP/baseline.log" 2>&1
           python3 test/service.py "$RUNNER_TEMP/candidate" target/debug/funclash-cli
   client:

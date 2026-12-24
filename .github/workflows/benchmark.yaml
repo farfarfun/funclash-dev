@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Flutter panel run ID or api to replay Rust operations against v3.0.20
+        description: Flutter panel run ID or api to replay Rust operations against v3.0.21
         required: true
 permissions:
   contents: read
   actions: read
 env:
-  BASELINE_API: 286fd81aa9a519e6c933b566b3417ad986f0b268
+  BASELINE_API: bc79d77f17303071a1a9739dfa8bf5097c029107
 jobs:
   api:
     if: inputs.candidate == 'api'
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Compare the public API with v3.0.20 on one runner
+      - name: Compare the public API with v3.0.21 on one runner
         run: |
           set -euo pipefail
           git submodule update --init apps/funclash-api
@@ -45,11 +45,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install playwright aiohttp
-      - name: Rebuild v3.0.20 from its pinned client
+      - name: Rebuild v3.0.21 from its pinned client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: farfarfun/funclash-client
-          ref: 03a99338c137e826cad8f784d9d65c58aa68911e
+          ref: 0908f33063255854efb21175644770a69c7fab61
           path: baseline-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -97,7 +97,7 @@ jobs:
           for id in baseline candidate; do
             (cd "$id" && python3 -u ../test/ui_review.py && python3 -u ../test/panel_actions.py)
           done
-          echo '| Nodes | Metric | v3.0.20 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Nodes | Metric | v3.0.21 | Candidate |' >> "$GITHUB_STEP_SUMMARY"
           echo '|---:|---|---:|---:|' >> "$GITHUB_STEP_SUMMARY"
           for count in 5000 10000 20000; do
             for round in 1 2 3; do

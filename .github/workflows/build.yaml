@@ -145,8 +145,8 @@ jobs:
           fi
           log="$RUNNER_TEMP/tunnel-check.log"
           trap 'rm -f "$log"' EXIT
-          cargo test --locked --lib -- tun_config_checks_and_dns_destinations diagnostic_stages_are_isolated smart_replay automatic_choice_tracks >"$log" 2>&1
-          grep -Eq '^test result: ok. 5 passed' "$log"
+          cargo test --locked --lib -- tun_config_checks_and_dns_destinations diagnostic_stages_are_isolated smart_replay automatic_choice_tracks tailnet_replay >"$log" 2>&1
+          grep -Eq '^test result: ok. 6 passed' "$log"
           cargo build --locked --bin funroute >"$log" 2>&1
           sudo unshare --net -- python3 -B tools/tun.py target/debug/funroute >"$log" 2>&1
           grep -Fq 'automatic TUN TCP redirect and cleanup OK' "$log"
@@ -175,6 +175,23 @@ jobs:
             check_host -p funclash-common live_snapshot_soak -- --ignored --show-output
             grep -Ex 'soak rounds=[0-9]+ warm_kib=[0-9]+ final_kib=[0-9]+' "$RUNNER_TEMP/host.log"
           fi
+      - name: Check userspace Tailscale startup and ephemeral cleanup without external networking
+        if: inputs.soak
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          pkg=tailscale_1.106.6_amd64
+          curl --retry 3 -fsSL "https://pkgs.tailscale.com/stable/$pkg.tgz" -o tail.tgz
+          echo 'c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7  tail.tgz' | sha256sum -c -
+          tar -xzf tail.tgz "$pkg/tailscale" "$pkg/tailscaled"
+          sudo install -m 755 "$pkg/tailscale" /usr/bin/tailscale
+          sudo install -m 755 "$pkg/tailscaled" /usr/sbin/tailscaled
+          cd "$GITHUB_WORKSPACE"
+          cargo test --locked -p funclash-native --lib --no-run --message-format=json >"$RUNNER_TEMP/tools.json" 2>"$RUNNER_TEMP/host.log"
+          bin=$(jq -r 'select(.target.name=="funclash_native" and .executable!=null) | .executable' "$RUNNER_TEMP/tools.json" | tail -1)
+          test -x "$bin"
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$1" "$2" --ignored isolated_tailnet_session' _ "$(id -un)" "$bin" >"$RUNNER_TEMP/host.log" 2>&1
+          grep -Eq '^test result: ok. 1 passed' "$RUNNER_TEMP/host.log"
       - name: Exercise protocol v2, desktop sharing, revocation and backup recovery
         if: ${{ !inputs.harmony && !inputs.version_locks }}
         run: |

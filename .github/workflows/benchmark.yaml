@@ -36,6 +36,31 @@ jobs:
             echo "$id $rev"
             /usr/bin/time -f 'peak_rss_kib=%M' "$dst/target/release/examples/replay"
           done
+      - name: Compare three interleaved connection samples per size
+        run: |
+          set -euo pipefail
+          for id in baseline candidate; do
+            rev=$BASELINE_API
+            if [[ "$id" == candidate ]]; then
+              rev=$(git rev-parse HEAD:apps/funclash-api)
+            fi
+            dst="$RUNNER_TEMP/live-$id"
+            mkdir -p "$dst/common/examples"
+            git -C apps/funclash-api archive "$rev" common profile | tar -x -C "$dst"
+            cp test/connection_benchmark.rs "$dst/common/examples/live.rs"
+            cp Cargo.lock "$dst/"
+            printf '%s\n' '[workspace]' 'members = ["profile", "common"]' 'resolver = "3"' > "$dst/Cargo.toml"
+            sed -n '/^\[workspace.package\]/,/^$/p' Cargo.toml >> "$dst/Cargo.toml"
+            (cd "$dst" && cargo build --release -p funclash-common --example live)
+          done
+          for count in 5000 10000 20000; do
+            for round in 1 2 3; do
+              for id in baseline candidate; do
+                echo "$id $count round $round"
+                /usr/bin/time -f 'peak_rss_kib=%M' "$RUNNER_TEMP/live-$id/target/release/examples/live" "$count"
+              done
+            done
+          done
   measure:
     if: inputs.candidate != 'api'
     runs-on: ubuntu-24.04

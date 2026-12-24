@@ -145,8 +145,8 @@ jobs:
           fi
           log="$RUNNER_TEMP/tunnel-check.log"
           trap 'rm -f "$log"' EXIT
-          cargo test --locked --lib tun_config_checks_and_dns_destinations >"$log" 2>&1
-          grep -Eq '^test result: ok. [1-9]' "$log"
+          cargo test --locked --lib -- tun_config_checks_and_dns_destinations diagnostic_stages_are_isolated >"$log" 2>&1
+          grep -Eq '^test result: ok. 2 passed' "$log"
           cargo build --locked --bin funroute >"$log" 2>&1
           sudo unshare --net -- python3 -B tools/tun.py target/debug/funroute >"$log" 2>&1
           grep -Fq 'automatic TUN TCP redirect and cleanup OK' "$log"

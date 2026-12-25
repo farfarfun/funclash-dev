@@ -48,7 +48,7 @@ Rust 从应用沙箱读取旧版名单和网络设置，校验后生成一份启
 
 在工作区的 `feature/next` 分支提交并推送子模块和工作区后运行 `python3 tools/assemble.py verify --platform harmony-core`。命令向 GitHub Actions 提供短期的引擎下载授权，在检出后删除授权。编译和打包均在 Actions 完成。
 
-工作区按固定提交交叉编译 Rust 和 N-API 库。单独的打包任务只取 ARM64 二进制文件、控制端面板和公开客户端工程。产物 `FunClash-HarmonyOS-local-unsigned` 含未签名 HAP 和校验摘要，不能直接安装。另保留同次构建的未签名 APP 供后续签名和邀测。独立的客户端工作流仍构建远程版。
+工作区按固定提交交叉编译 Rust 和 N-API 库。单独的打包任务只取 ARM64 二进制文件、控制端面板和公开客户端工程。产物 `FunClash-HarmonyOS-local-unsigned` 含未签名 HAP 和校验摘要，不能直接安装。另保留同次构建的未签名 APP 供 GitHub Actions 签名验证。独立的客户端工作流仍构建远程版。
 
 ## 真机验收清单
 

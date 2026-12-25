@@ -65,10 +65,6 @@ python3 tools/deliver.py --base "$BASE" --windows-x64 "$WIN" --macos-arm64 "$ARM
 
 更换同名凭据后，Windows 在 Authenticode 返回有效、macOS 在 Developer ID Application 证书通过 Apple 信任链和签名检查时才替换相应下载包。发布任务按最终文件重算 SHA-256。使用 Developer ID 时还需配置 App Store Connect 团队密钥的 APPLE_API_KEY_ID、APPLE_API_ISSUER 和 APPLE_API_KEY_P8（单行 Base64）。任务将应用和 DMG 分别提交 Apple 公证并验证票据。缺少凭据、超时或拒绝都会阻止该批次分发。模拟证书跳过公证，不会向 Apple 提交应用。
 
-## 上传鸿蒙分发包
+## 鸿蒙交付范围
 
-每次正式版首批附件发布成功后，产品仓库自动将同一次构建的签名 APP 上传到华为草稿。工作流核对包名、校验和与版本，确认 APP 内的 HAP 和正式 Release 附件一致，并等待华为解析后回读版本号和构建号。Windows 和 macOS 补包跳过上传。工作流只更新草稿，不提交审核、上架或邀请测试者。
-
-上传失败时保留已发布的 GitHub Release。若日志中已有软件包 ID，先在华为后台核对状态，避免重复关联。确认未关联时可在原运行中重试失败的上传任务。独立补传可在 [Upload signed APP to AppGallery Connect](https://github.com/farfarfun/funclash/actions/workflows/harmony-upload.yaml) 选择 master，填写产品仓库中已成功的鸿蒙签名任务或首批发布任务的运行编号。
-
-工作流需要 HUAWEI_APP_ID、AGC_CLIENT_ID 和 AGC_CLIENT_SECRET。后两项来自团队 API 客户端，凭据文件保存在仓库外。
+自 v3.0.23 起保留 ARM64 编译、签名、证书和摘要验证。首批 GitHub Release 继续提供独立签名 HAP。发布工作流不再关联华为开发平台，不上传 APP，不发起邀测或提交审核。旧版本和已有签名凭据保持原状。

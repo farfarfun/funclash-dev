@@ -3,6 +3,7 @@
 import json
 import runpy
 import sys
+import subprocess
 from threading import Event
 from unittest.mock import patch
 
@@ -67,6 +68,36 @@ assert not retryable([{**queue, "runner_id": 9}])
 assert not retryable([{"conclusion": "failure", "steps": [{"name": "Sign", "conclusion": "failure"}]}])
 
 import assemble
+
+
+def check_dispatch_visibility():
+    from deliver import dispatch
+    missing = subprocess.CalledProcessError(1, ["gh", "api"], stderr="gh: Not Found (HTTP 404)")
+    secret = {"secrets": [{"name": "fixture"}]}
+    results = ['{"secrets":[]}', missing, subprocess.TimeoutExpired(["gh", "api"], 30),
+               json.dumps({"status":"completed", "conclusion":"success", "run_attempt":1,
+                           "html_url":"fixture", "updated_at":"2026-12-25T00:00:00Z"}),
+               '{"jobs":[]}', json.dumps(secret)]
+    with (patch("subprocess.check_output", side_effect=results) as reads,
+          patch("deliver.output", return_value="https://example.org/42") as submit,
+          patch("subprocess.run") as delete, patch("time.sleep") as sleep):
+        assert dispatch("funclash", ["fixture"], "submit") == 42
+        submit.assert_called_once_with("submit")
+        assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+        assert reads.call_count == 6
+        delete.assert_called_once_with(["gh", "secret", "delete", "fixture", "-R", "farfarfun/funclash"], check=True)
+    denied = subprocess.CalledProcessError(1, ["gh", "api"], stderr="HTTP 403")
+    with patch("subprocess.check_output", side_effect=denied) as reads:
+        try:
+            assemble.api("funclash/actions/runs/42")
+        except subprocess.CalledProcessError as error:
+            assert error is denied
+        else:
+            raise AssertionError("Expected permission failure")
+        reads.assert_called_once()
+
+
+check_dispatch_visibility()
 
 
 def check_batches():

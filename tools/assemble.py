@@ -17,7 +17,22 @@ def output(*command):
 
 
 def api(path):
-    return json.loads(output("gh", "api", "repos/farfarfun/" + path))
+    for delay in (1, 2, 4, 8, 16, 30, 0):
+        try:
+            data = subprocess.check_output(
+                ("gh", "api", "repos/farfarfun/" + path), text=True, stderr=subprocess.PIPE, timeout=30,
+            )
+            return json.loads(data)
+        except subprocess.CalledProcessError as error:
+            message = error.stderr or ""
+            pending = "/actions/runs/" in path and "HTTP 404" in message
+            transient = re.search(r"HTTP (408|429|5[0-9]{2})|timed out|connection reset|unexpected EOF", message)
+            if not delay or not (pending or transient):
+                raise
+        except subprocess.TimeoutExpired:
+            if not delay:
+                raise
+        time.sleep(delay)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

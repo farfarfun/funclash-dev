@@ -102,8 +102,8 @@ flowchart TB
 | v3.0.19 | [#17 全部可共享业务逻辑迁入 funclash-api](https://github.com/farfarfun/funclash-dev/issues/17) |
 | v3.0.20 | [#18 桌面面板授权、业务操作、存储与活动事件契约](https://github.com/farfarfun/funclash-dev/issues/18) |
 | v3.0.21 | [#19 自动更新与会话恢复、连接和大订阅性能、分批发布可靠性](https://github.com/farfarfun/funclash-dev/issues/19) |
-| v3.0.23 | [#21 VPN 路由、订阅数据安全、跨端状态、流量准确性与发布可靠性](https://github.com/farfarfun/funclash-dev/issues/21) |
 | v3.0.22 | [#20 配置预检与规则试跑、VPN 稳定性、流量分析、请求诊断和智能选路](https://github.com/farfarfun/funclash-dev/issues/20) |
+| v3.0.23 | [#21 VPN 路由、订阅数据安全、跨端状态、流量准确性与发布可靠性](https://github.com/farfarfun/funclash-dev/issues/21) |
 
 ## 开发分支验收
 

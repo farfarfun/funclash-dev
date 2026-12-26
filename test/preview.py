@@ -162,5 +162,20 @@ if __name__ == "__main__":
             page.wait_for_timeout(4500)
             assert any("NotoSans" + ("SC" if locale == "zh-CN" else "JP") in url for url in fonts), fonts
             page.screenshot(path=output/f"{locale}-offline.png")
+            if locale == "zh-CN":
+                page.set_viewport_size({"width": 320, "height": height})
+                page.locator("flt-semantics-placeholder").evaluate("el => el.click()")
+                for label in ("工具", "设备管理 服务器"):
+                    page.get_by_role("button", name=label, exact=True).last.evaluate("el => el.click()")
+                    page.wait_for_timeout(600)
+                origin = f"http://127.0.0.1:{port}"
+                batch = page.get_by_role("checkbox", name=f"批量操作选择设备 · {origin}")
+                assert not batch.is_checked()
+                assert "正在查看" in page.locator("body").aria_snapshot()
+                page.screenshot(path=output/"320-devices.png")
+                batch.evaluate("el => el.click()")
+                page.wait_for_timeout(500)
+                assert batch.is_checked()
+                assert "已选择 · 1" in page.locator("body").aria_snapshot()
             page.close()
         browser.close()

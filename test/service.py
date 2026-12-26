@@ -226,7 +226,12 @@ with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Subscrip
         call("panel.importSubscription", {"url": url, "label": "sample"})
         state = receive(ws, "service")["service"]
         assert url not in json.dumps(state)
-        assert state["profiles"][0]["quota"] == {"upload": 123, "download": 456, "total": 1000}
+        item = state["profiles"][0]
+        quota = {"upload": 123, "download": 456, "total": 1000}
+        if len(sys.argv) == 2:
+            at = item["updated"] // 1000
+            quota["sample"] = {"at": at, "baseAt": at, "baseUsed": 579}
+        assert item["quota"] == quota
         profile = state["active"]
         settings = {"airportUrl": "https://example.org/account", "intervalMinutes": 120, "autoUpdate": False}
         edit = {"id": profile, "label": "edited", "settings": settings}

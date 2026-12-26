@@ -2,7 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。[funclash-client](apps/funclash-client) 维护界面、多设备控制端与平台入口，[funclash-api](apps/funclash-api) 维护 Rust 业务逻辑和宿主会话。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.23.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.24.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 
@@ -104,6 +104,7 @@ flowchart TB
 | v3.0.21 | [#19 自动更新与会话恢复、连接和大订阅性能、分批发布可靠性](https://github.com/farfarfun/funclash-dev/issues/19) |
 | v3.0.22 | [#20 配置预检与规则试跑、VPN 稳定性、流量分析、请求诊断和智能选路](https://github.com/farfarfun/funclash-dev/issues/20) |
 | v3.0.23 | [#21 VPN 路由、订阅数据安全、跨端状态、流量准确性与发布可靠性](https://github.com/farfarfun/funclash-dev/issues/21) |
+| v3.0.24 | [#22 订阅与备份安全、网络状态、流量准确性和多端 UI 优化](https://github.com/farfarfun/funclash-dev/issues/22) |
 
 ## 开发分支验收
 

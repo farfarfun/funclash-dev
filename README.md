@@ -2,7 +2,7 @@
 
 开发主线以 v3.0.2 为源码基线。[funclash-client](apps/funclash-client) 维护界面、多设备控制端与平台入口，[funclash-api](apps/funclash-api) 维护 Rust 业务逻辑和宿主会话。构建只读取当前工作区固定的源码和依赖。
 
-[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.25.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
+[下载正式版](https://github.com/farfarfun/funclash/releases/latest) · [安装与升级](docs/release-3.0.26.md) · [2.x 历史版本](https://github.com/farfarfun/funclash/releases/tag/v2.4.0) · [技术债与真机验证范围](docs/technical-debt.md)
 
 ## 系统架构
 
@@ -106,6 +106,7 @@ flowchart TB
 | v3.0.23 | [#21 VPN 路由、订阅数据安全、跨端状态、流量准确性与发布可靠性](https://github.com/farfarfun/funclash-dev/issues/21) |
 | v3.0.24 | [#22 订阅与备份安全、网络状态、流量准确性和多端 UI 优化](https://github.com/farfarfun/funclash-dev/issues/22) |
 | v3.0.25 | [#23 关于页随包显示 funclash-dev 贡献者](https://github.com/farfarfun/funclash-dev/issues/23) |
+| v3.0.26 | [#24 补齐面板版本号并校验打包版本](https://github.com/farfarfun/funclash-dev/issues/24) |
 
 ## 开发分支验收
 
@@ -125,7 +126,7 @@ python3 tools/assemble.py verify --platform all
 
 ## 原生主线的构建与下载
 
-主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
+主线按补丁版本逐版迭代。发版时同步更新客户端 `pubspec.yaml`、`controller/pubspec.yaml`、工作区和 FunRoute 的 `Cargo.toml` 版本。两个 Flutter 包的版本和构建号应一致，使用 `pub-locks` 刷新原生端锁文件中的控制端版本。客户端构建号从 `2026122001` 开始递增，以兼容 1.2.0 的 Android 版本编号。
 
 v3.0.17 后默认发布 Android ARM64、Windows x64、macOS Apple Silicon、Linux x64 和 Linux ARM64。保留 ARM64 Linux 以支持 NAS 和开发板。Android ARMv7、Android x64、Intel Mac 可分别指定 `android-arm`、`android-x64`、`macos-x64` 按需验证。各平台通过公开客户端仓库的 [FunClash native builds](https://github.com/farfarfun/funclash-client/actions/workflows/native-build.yaml) 构建。维护者先审核并推送工作区提交，再通过 GitHub Actions 指定完整提交 SHA。以下命令只调度远端任务。
 

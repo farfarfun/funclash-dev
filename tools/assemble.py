@@ -54,7 +54,10 @@ def signed_url(url):
     return link
 
 
-SUPPLEMENTS = ("windows-x64", "macos-arm64")
+SUPPLEMENTS = {
+    "windows-x64": "FUNCLASH_WINDOWS_URL",
+    "macos-arm64": "FUNCLASH_MACOS_URL",
+}
 
 
 @contextmanager
@@ -237,22 +240,23 @@ if __name__ == "__main__":
             parser.error("retry requires a valid matrix or release batch and a positive run ID")
         build(args.platform, verify=args.platform == "all", retry=args.run)
         raise SystemExit(0)
+    batch = args.platform if args.platform != "checks" else "base"
+    if batch not in ("base", *SUPPLEMENTS) or (args.target == "android" and batch != "base"):
+        parser.error("Unexpected release batch")
     if args.target == "publish":
         repo = "farfarfun/funclash"
         source = f"funclash-dev/actions/runs/{args.run}"
         collected = api(source)
-        if collected["path"] != ".github/workflows/release.yaml" or collected["conclusion"] != "success":
+        if (collected["path"] != ".github/workflows/release.yaml" or collected["conclusion"] != "success"
+                or not re.fullmatch(rf"Collect {batch} · [0-9a-f]{{40}}", collected["display_title"])):
             raise SystemExit("Expected a successful release collection run")
         bundle = next(a for a in api(source + "/artifacts")["artifacts"] if a["name"] == "release-files")
-        digest = share(repo, "FUNCLASH_RELEASE_URL", bundle, "funclash-dev")
+        digest = share(repo, SUPPLEMENTS.get(batch, "FUNCLASH_RELEASE_URL"), bundle, "funclash-dev")
         subprocess.run(["gh", "workflow", "run", "publish.yaml", "-R", repo, "--ref", "master",
                         "-f", f"run={args.run}", "-f", f"sha256={digest}"], check=True)
         raise SystemExit(0)
 
     run = api(f"funclash-client/actions/runs/{args.run}")
-    batch = args.platform if args.platform != "checks" else "base"
-    if batch not in ("base", *SUPPLEMENTS) or (args.target == "android" and batch != "base"):
-        parser.error("Unexpected release batch")
     platform = "release" if batch == "base" else "release-" + batch
     workspace = run["display_title"].split()[-1]
     if (run["path"] != ".github/workflows/native-build.yaml" or run["event"] != "workflow_dispatch"
@@ -296,7 +300,7 @@ if __name__ == "__main__":
         else:
             platform, arch = batch.split("-")
             desktop = artifacts[f"FunClash-{ref[1:]}-{platform}-native-{arch}"]
-        fields["desktop"] = share(repo, "FUNCLASH_DESKTOP_URL", desktop)
+        fields["desktop"] = share(repo, SUPPLEMENTS.get(batch, "FUNCLASH_DESKTOP_URL"), desktop)
     command = ["gh", "workflow", "run", args.target + ".yaml", "-R", repo, "--ref", ref]
     for field, value in fields.items():
         command.extend(["-f", f"{field}={value}"])

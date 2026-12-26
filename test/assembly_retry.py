@@ -275,9 +275,61 @@ def check_independent_batches():
           patch("subprocess.run", side_effect=run) as command, patch("time.sleep")):
         main()
         assert [call.args for call in publish.call_args_list] == [
-            (1, "--platform", "windows-x64"), (2, "--platform", "macos-arm64"),
+            (1, "windows-x64"), (2, "macos-arm64"),
         ]
         assert [call.args[0][1] for call in command.call_args_list] == ["tools/assemble.py", "tools/downloads.py"]
 
 
 check_independent_batches()
+
+
+def check_parallel_signing():
+    from deliver import main
+    import tomllib
+    with open("Cargo.toml", "rb") as manifest:
+        tag = "v" + tomllib.load(manifest)["workspace"]["package"]["version"]
+    signing, published = Event(), Event()
+    mac = "FUNCLASH_MACOS_URL"
+    win = "FUNCLASH_WINDOWS_URL"
+    data = {"commits/" + tag: {"sha": "fixture"}, "releases/latest": {"tag_name": tag}}
+
+    def wait(repo, run, platform):
+        if run == 1:
+            assert signing.wait(5)
+
+    def dispatch(repo, secrets, *command):
+        batch = command[-1]
+        assert secrets == [mac if batch == "macos-arm64" else win]
+        if repo == "funclash":
+            if batch == "macos-arm64":
+                signing.set()
+                assert published.wait(5), "macOS signing blocked Windows"
+                raise RuntimeError("signing failed")
+            published.set()
+        return 42
+
+    with (patch("sys.argv", ["deliver.py", "--windows-x64", "1", "--macos-arm64", "2"]),
+          patch("deliver.api", side_effect=lambda repo, path: data[path]),
+          patch("deliver.output", return_value="fixture"), patch("deliver.wait", wait),
+          patch("deliver.dispatch", dispatch), patch("subprocess.run") as command):
+        try:
+            main()
+        except SystemExit as error:
+            assert str(error) == "Retry failed batches: ['macos-arm64']"
+        else:
+            raise AssertionError("Expected a failed macOS batch")
+        command.assert_not_called()
+
+    from deliver import dispatch as transfer
+    both = {"secrets": [{"name": win}, {"name": mac}]}
+    with (patch("deliver.api", side_effect=[{"secrets": [{"name": win}]}, both]),
+          patch("deliver.output", return_value="https://example.org/42"),
+          patch("deliver.wait", side_effect=TimeoutError), patch("subprocess.run") as delete):
+        try:
+            transfer("funclash", [mac], "submit")
+        except TimeoutError:
+            pass
+        delete.assert_called_once_with(["gh", "secret", "delete", mac, "-R", "farfarfun/funclash"], check=True)
+
+
+check_parallel_signing()

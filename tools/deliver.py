@@ -111,11 +111,18 @@ def dispatch(repo, secrets, *command):
                 subprocess.run(["gh", "secret", "delete", item["name"], "-R", f"farfarfun/{repo}"], check=True)
 
 
-def publish(run, *fields):
+def publish(run, batch, android=None):
     assembler = ["python3", "tools/assemble.py"]
-    collect = dispatch(DEV, ["FUNCLASH_DESKTOP_URL", "FUNCLASH_SIGNED_URL"],
-                       *assembler, "release", str(run), *fields)
-    dispatch(APP, ["FUNCLASH_RELEASE_URL"], *assembler, "publish", str(collect))
+    platform = ["--platform", batch]
+    secrets = [SUPPLEMENTS[batch]] if batch != "base" else ["FUNCLASH_DESKTOP_URL", "FUNCLASH_SIGNED_URL"]
+    signed = ["--android", str(android)] if android else []
+    collect = dispatch(DEV, secrets, *assembler, "release", str(run), *platform, *signed)
+    dispatch(APP, [SUPPLEMENTS.get(batch, "FUNCLASH_RELEASE_URL")], *assembler, "publish", str(collect), *platform)
+
+
+def supplement(run, name):
+    wait(CLIENT, run, "release-" + name)
+    publish(run, name)
 
 
 def initial(run, previous):
@@ -134,7 +141,7 @@ def initial(run, previous):
         wait(DEV, int(url.rsplit("/", 1)[-1]))
     finally:
         subprocess.run(["gh", "secret", "delete", secret, "-R", "farfarfun/" + DEV], check=True)
-    publish(run, "--android", str(signed))
+    publish(run, "base", signed)
 
 
 def main():
@@ -163,14 +170,13 @@ def main():
     errors = []
     with ThreadPoolExecutor(max_workers=len(SUPPLEMENTS)) as pool:
         waiting = {
-            pool.submit(wait, CLIENT, run, "release-" + name): (name, run)
+            pool.submit(supplement, run, name): name
             for name, run in pending.items() if run
         }
         for task in as_completed(waiting):
-            name, run = waiting[task]
+            name = waiting[task]
             try:
                 task.result()
-                publish(run, "--platform", name)
             except (RuntimeError, subprocess.CalledProcessError, TimeoutError) as error:
                 print(name, error, flush=True)
                 errors.append(name)

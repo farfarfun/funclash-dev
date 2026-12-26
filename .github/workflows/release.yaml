@@ -47,7 +47,9 @@ jobs:
           git diff --exit-code "$WORKSPACE" HEAD -- apps Cargo.toml Cargo.lock tools/check_bundle.py tools/harmony-core.sh
       - name: Import native desktop packages
         env:
-          PRODUCT_URL: ${{ secrets.FUNCLASH_DESKTOP_URL }}
+          PRODUCT_URL: >-
+            ${{ secrets[inputs.batch == 'windows-x64' && 'FUNCLASH_WINDOWS_URL' ||
+                        inputs.batch == 'macos-arm64' && 'FUNCLASH_MACOS_URL' || 'FUNCLASH_DESKTOP_URL'] }}
           SHA256: ${{ inputs.desktop }}
           WORKSPACE: ${{ inputs.workspace }}
         run: |

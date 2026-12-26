@@ -256,6 +256,10 @@ jobs:
           name: flutter-dependencies
           path: apps/funclash-client/controller/pubspec.lock
           if-no-files-found: error
+      - name: Refresh the offline contributor list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ../tool/contributors.py
       - run: dart run intl_utils:generate && dart run build_runner build
       - run: flutter analyze --no-fatal-infos
       - run: |

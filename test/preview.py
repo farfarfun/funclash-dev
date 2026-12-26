@@ -165,9 +165,8 @@ if __name__ == "__main__":
             if locale == "zh-CN":
                 page.set_viewport_size({"width": 320, "height": height})
                 page.locator("flt-semantics-placeholder").evaluate("el => el.click()")
-                for label in ("工具", "设备管理 服务器"):
-                    page.get_by_role("button", name=label, exact=True).last.evaluate("el => el.click()")
-                    page.wait_for_timeout(600)
+                page.get_by_role("button", name="设备管理", exact=True).evaluate("el => el.click()")
+                page.wait_for_timeout(600)
                 origin = f"http://127.0.0.1:{port}"
                 batch = page.get_by_role("checkbox", name=f"批量操作选择设备 · {origin}")
                 assert not batch.is_checked()

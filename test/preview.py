@@ -153,4 +153,14 @@ if __name__ == "__main__":
                 assert calls.get("panel.getAddedRules") == "0"
             assert not errors, errors
             page.close()
+        for locale, width, height in [("zh-CN", 390, 844), ("ja-JP", 800, 1024)]:
+            page = browser.new_page(viewport={"width": width, "height": height}, locale=locale)
+            fonts = []
+            page.route("https://**", lambda route: route.abort())
+            page.on("response", lambda r: fonts.append(r.url) if r.ok and "NotoSans" in r.url else None)
+            page.goto(f"http://127.0.0.1:{port}/#token=fixture")
+            page.wait_for_timeout(4500)
+            assert any("NotoSans" + ("SC" if locale == "zh-CN" else "JP") in url for url in fonts), fonts
+            page.screenshot(path=output/f"{locale}-offline.png")
+            page.close()
         browser.close()
